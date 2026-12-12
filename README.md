@@ -29,4 +29,5 @@ Tất cả level đã mở sẵn (tắt trong Cài đặt nếu muốn chơi the
 - Thêm game mới: xem `GAME_API.md`, tạo `js/games/<id>.js`, thêm thẻ `<script>` và dùng `id` trong `js/levels.js`.
 
 ## Đồ hoạ
-Nhân vật & Boss: pixel-art CC0 từ Dungeon Crawl Stone Soup — xem `assets/boss/CREDITS.md`.
+Toàn bộ đồ hoạ mini-game & Boss là pixel-art CC0 (Dungeon Crawl Stone Soup, Kenney.nl, Luis Zuno/ansimuz, OpenGameArt...) — chi tiết trong `assets/<game>/CREDITS.md`.
+Bóng bay (`assets/balloon/balloons.png`): "Balloons" by AntumDeluge, CC-BY 3.0 — https://opengameart.org/content/balloons-0
