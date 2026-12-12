@@ -9,6 +9,7 @@
   var TAU = Math.PI * 2;
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
+  function wrap(v, span) { return ((v % span) + span) % span; }
   function angleLerp(a, b, t) {
     var d = b - a;
     while (d > Math.PI) d -= TAU;
@@ -16,13 +17,65 @@
     return a + d * t;
   }
 
-  var PLANET_STYLES = [
-    { a: '#fca5a5', b: '#b91c1c', ring: 'rgba(254,202,202,0.55)' },
-    { a: '#a5f3fc', b: '#0e7490', ring: 'rgba(207,250,254,0.5)' },
-    { a: '#fde68a', b: '#b45309', ring: 'rgba(254,243,199,0.55)' },
-    { a: '#d8b4fe', b: '#6b21a8', ring: 'rgba(243,232,255,0.5)' }
+  // ---------- CC0 pixel-art sprite loader & file://-safe flash tint ----------
+  var SPRITE_BASE = 'assets/space/';
+  var SPRITES = {};
+  function preloadSprite(key) {
+    if (SPRITES[key]) return SPRITES[key];
+    var rec = { img: new Image(), ready: false, failed: false };
+    rec.img.onload = function () { rec.ready = true; };
+    rec.img.onerror = function () { rec.failed = true; };
+    rec.img.src = SPRITE_BASE + key + '.png';
+    SPRITES[key] = rec;
+    return rec;
+  }
+
+  var ASSET_KEYS = [
+    'player_ship', 'enemy_drone', 'enemy_fighter', 'enemy_elite',
+    'asteroids', 'laser_bolts', 'explosion',
+    'bg_space', 'bg_stars', 'planets', 'moon'
   ];
-  var NEBULA_COLORS = ['rgba(168,85,247,', 'rgba(56,189,248,', 'rgba(236,72,153,', 'rgba(45,212,191,'];
+  for (var ai = 0; ai < ASSET_KEYS.length; ai++) preloadSprite(ASSET_KEYS[ai]);
+
+  var tintCanvas = null, tintCtx = null;
+  function getTintBuffer(w, h) {
+    if (!tintCanvas && typeof document !== 'undefined') {
+      tintCanvas = document.createElement('canvas');
+      tintCtx = tintCanvas.getContext('2d');
+    }
+    if (!tintCanvas || !tintCtx) return null;
+    if (tintCanvas.width !== w || tintCanvas.height !== h) {
+      tintCanvas.width = w;
+      tintCanvas.height = h;
+    }
+    return tintCtx;
+  }
+
+  function drawSpriteCell(g, key, col, row, fw, fh, dx, dy, dw, dh, flashCol) {
+    var rec = SPRITES[key];
+    if (!rec || !rec.ready || !rec.img.naturalWidth) return false;
+    var sx = col * fw, sy = row * fh;
+    if (sx + fw > rec.img.naturalWidth) sx = 0;
+    if (sy + fh > rec.img.naturalHeight) sy = 0;
+    g.imageSmoothingEnabled = false;
+    if (flashCol) {
+      var tc = getTintBuffer(fw, fh);
+      if (tc) {
+        tc.imageSmoothingEnabled = false;
+        tc.globalCompositeOperation = 'source-over';
+        tc.clearRect(0, 0, fw, fh);
+        tc.drawImage(rec.img, sx, sy, fw, fh, 0, 0, fw, fh);
+        tc.globalCompositeOperation = 'source-atop';
+        tc.fillStyle = flashCol;
+        tc.fillRect(0, 0, fw, fh);
+        tc.globalCompositeOperation = 'source-over';
+        g.drawImage(tintCanvas, 0, 0, fw, fh, dx, dy, dw, dh);
+        return true;
+      }
+    }
+    g.drawImage(rec.img, sx, sy, fw, fh, dx, dy, dw, dh);
+    return true;
+  }
 
   TT.registerGame({
     id: 'space',
@@ -60,63 +113,68 @@
 
       var enemies = [];
       var bullets = [];
-      var sparks = [];                     // small line sparks
-      var debris = [];                     // explosion chunks
+      var sparks = [];                     // small pixel sparks
+      var debris = [];                     // explosion pixel chunks
       var waves = [];                      // shockwave rings
+      var explosions = [];                 // multi-frame pixel sprite explosions
       var warp = 1;
+      var bgScroll = 0;
+      var starScroll = 0;
 
       var ship = { ang: 0, recoil: 0, muzzle: 0, shieldT: 0, shieldHitX: 0, shieldHitY: 0, bank: 0 };
 
       // ---- background (precomputed) ----
       var layers = [
-        { n: 80, speed: 14, size: 1, alpha: 0.55, streak: 0 },
-        { n: 46, speed: 48, size: 1.6, alpha: 0.75, streak: 0.04 },
-        { n: 22, speed: 150, size: 2.2, alpha: 0.95, streak: 0.09 }
+        { n: 64, speed: 14, size: 2, alpha: 0.6, streak: 0 },
+        { n: 38, speed: 48, size: 2, alpha: 0.8, streak: 0.045 },
+        { n: 18, speed: 150, size: 3, alpha: 0.95, streak: 0.085 }
       ];
       var stars = [];
       var i;
       for (i = 0; i < layers.length; i++) {
         var arr = [];
-        for (var j = 0; j < layers[i].n; j++) arr.push({ x: api.rand(0, W), y: api.rand(0, H), tw: api.rand(0, TAU), hue: Math.random() < 0.2 ? '#bae6fd' : Math.random() < 0.15 ? '#fde68a' : '#ffffff' });
+        for (var j = 0; j < layers[i].n; j++) {
+          arr.push({
+            x: api.rand(0, W), y: api.rand(0, H), tw: api.rand(0, TAU),
+            cross: i === 0 && Math.random() < 0.14,
+            hue: Math.random() < 0.22 ? '#bae6fd' : Math.random() < 0.16 ? '#fde68a' : '#ffffff'
+          });
+        }
         stars.push(arr);
       }
-      var nebulas = [];
-      for (i = 0; i < 3; i++) {
-        nebulas.push({ x: api.rand(100, W - 100), y: api.rand(0, H), r: api.rand(180, 280), col: NEBULA_COLORS[i % NEBULA_COLORS.length], grad: null, ph: api.rand(0, TAU) });
-      }
+
+      var planetIdx = (Math.random() * 4) | 0;
       var planet = null;
-      var moon = { x: W * 0.15, y: H * 0.25, r: 16 };
+      var moon = { x: W * 0.16, y: H * 0.24, r: 28 };
       function newPlanet(first) {
-        var st = api.pick(PLANET_STYLES);
+        planetIdx = (planetIdx + 1 + ((Math.random() * 3) | 0)) % 4;
         planet = {
-          x: api.pick([api.rand(90, 260), api.rand(W - 260, W - 90)]),
-          y: first ? H * 0.3 : -160,
-          r: api.rand(55, 85),
-          tilt: api.rand(-0.5, 0.5),
-          style: st,
-          grad: null
+          x: api.pick([api.rand(120, 260), api.rand(W - 260, W - 120)]),
+          y: first ? H * 0.30 : -150,
+          r: 72,
+          kind: planetIdx
         };
       }
       newPlanet(true);
+      moon.x = planet.x < W / 2 ? api.rand(W - 220, W - 100) : api.rand(100, 220);
 
       var cache = null;
       function ensureCache(g) {
         if (cache) return;
         var bg = g.createLinearGradient(0, 0, 0, H);
-        bg.addColorStop(0, '#03040f');
-        bg.addColorStop(0.55, '#0a0f2e');
-        bg.addColorStop(1, '#1c0c34');
-        var flame = g.createLinearGradient(0, 0, 0, 34);
-        flame.addColorStop(0, 'rgba(255,255,255,0.95)');
-        flame.addColorStop(0.3, 'rgba(125,211,252,0.9)');
-        flame.addColorStop(1, 'rgba(99,102,241,0)');
-        var glow = g.createRadialGradient(0, 0, 0, 0, 0, 60);
-        glow.addColorStop(0, 'rgba(56,189,248,0.45)');
+        bg.addColorStop(0, '#040514');
+        bg.addColorStop(0.55, '#0c1030');
+        bg.addColorStop(1, '#1a0c36');
+        var glow = g.createRadialGradient(0, 0, 0, 0, 0, 56);
+        glow.addColorStop(0, 'rgba(56,189,248,0.42)');
         glow.addColorStop(1, 'rgba(56,189,248,0)');
+        var eliteGlow = g.createRadialGradient(0, 0, 10, 0, 0, 68);
+        eliteGlow.addColorStop(0, 'rgba(74,222,128,0.32)');
+        eliteGlow.addColorStop(1, 'rgba(74,222,128,0)');
         var danger = g.createLinearGradient(0, HIT_Y - 30, 0, H);
         danger.addColorStop(0, 'rgba(244,63,94,0)');
-        danger.addColorStop(1, 'rgba(244,63,94,0.10)');
-        cache = { bg: bg, flame: flame, glow: glow, danger: danger };
+        danger.addColorStop(1, 'rgba(244,63,94,0.12)');
+        cache = { bg: bg, glow: glow, eliteGlow: eliteGlow, danger: danger };
       }
 
       // ================= helpers =================
@@ -149,16 +207,6 @@
         if (ch !== lastTarget) { lastTarget = ch; api.setTarget(ch); }
       }
 
-      function makeRock(r) {
-        var v = [], n = 9;
-        for (var k = 0; k < n; k++) {
-          var a = (k / n) * TAU;
-          var rr = r * api.rand(0.75, 1.1);
-          v.push(Math.cos(a) * rr, Math.sin(a) * rr);
-        }
-        return v;
-      }
-
       function pickX(width) {
         var best = PX, bestScore = -Infinity;
         for (var k = 0; k < 7; k++) {
@@ -175,9 +223,10 @@
       }
 
       function makeEnemy(kind, token, x0, y, motion) {
-        var r = kind === 'elite' ? 38 : kind === 'rock' ? api.rand(20, 26) : kind === 'drone' ? 20 : 22;
+        var r = kind === 'elite' ? 42 : kind === 'rock' ? 25 : kind === 'drone' ? 22 : 24;
         var e = {
           kind: kind, token: token, typed: 0,
+          variant: kind === 'rock' ? ((Math.random() * 3) | 0) : 0,
           x: x0, y: y, x0: x0, startY: y,
           vy: fallSpeed * (kind === 'elite' ? 0.62 : api.rand(0.9, 1.1)),
           amp: motion === 'sine' ? (gentle ? 30 : api.rand(40, 80)) : 0,
@@ -185,7 +234,6 @@
           ph: api.rand(0, TAU),
           age: 0, r: r,
           rot: api.rand(0, TAU), rotV: kind === 'rock' ? api.rand(-1.2, 1.2) : 0,
-          verts: kind === 'rock' ? makeRock(r) : null,
           hitT: 0, dead: false, dieT: 0, flash: 0,
           worth: 1
         };
@@ -230,7 +278,7 @@
       }
 
       function fire(e, isFinal) {
-        var nx = PX + Math.sin(ship.ang) * 30, ny = PY - Math.cos(ship.ang) * 30;
+        var nx = PX + Math.sin(ship.ang) * 32, ny = PY - Math.cos(ship.ang) * 32;
         bullets.push({ x: nx, y: ny, px: nx, py: ny, vx: Math.sin(ship.ang) * 900, vy: -Math.cos(ship.ang) * 900, target: e, isFinal: isFinal, life: 1.5 });
         ship.recoil = 1;
         ship.muzzle = 1;
@@ -246,16 +294,21 @@
 
       function explode(e, big) {
         var col = e.kind === 'elite' ? '#4ade80' : e.kind === 'rock' ? '#fdba74' : e.kind === 'drone' ? '#c084fc' : '#f87171';
-        api.fx.burst(e.x, e.y, col, big ? 30 : 18);
-        api.fx.burst(e.x, e.y, '#fde68a', big ? 16 : 8);
+        api.fx.burst(e.x, e.y, col, big ? 28 : 16);
+        api.fx.burst(e.x, e.y, '#fde68a', big ? 14 : 8);
         api.fx.shake(big ? 12 : 6);
         api.sfx('explode');
-        waves.push({ x: e.x, y: e.y, life: 0.5, max: 0.5, r: e.r * (big ? 3.2 : 2.4) });
-        addSparks(e.x, e.y, big ? 26 : 14, '#fff7ed', 420);
+        explosions.push({ x: e.x, y: e.y, t: 0, dur: big ? 0.55 : 0.42, scale: big ? 6 : 4 });
+        if (big) {
+          explosions.push({ x: e.x - 24, y: e.y - 16, t: -0.08, dur: 0.42, scale: 4 });
+          explosions.push({ x: e.x + 22, y: e.y + 14, t: -0.14, dur: 0.42, scale: 4 });
+        }
+        waves.push({ x: e.x, y: e.y, life: 0.48, max: 0.48, r: e.r * (big ? 2.8 : 2.1) });
+        addSparks(e.x, e.y, big ? 24 : 12, '#fff7ed', 400);
         var n = big ? 12 : 7;
         for (var k = 0; k < n; k++) {
           var a = api.rand(0, TAU), v = api.rand(60, 220);
-          debris.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: api.rand(0, TAU), rv: api.rand(-8, 8), s: api.rand(3, big ? 9 : 6), life: api.rand(0.5, 0.9), max: 0.9, col: col });
+          debris.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: big ? 6 : 4, life: api.rand(0.45, 0.85), max: 0.85, col: col });
         }
       }
 
@@ -351,7 +404,7 @@
             b.vx += (bx / d * spd - b.vx) * Math.min(1, dt * 14);
             b.vy += (by / d * spd - b.vy) * Math.min(1, dt * 14);
             if (d < tg.r * 0.8 + 8) {
-              tg.hitT = 0.12;
+              tg.hitT = 0.14;
               if (!tg.dead) tg.y -= 4;
               addSparks(b.x, b.y, 6, '#7dd3fc', 260);
               if (b.isFinal) { explode(tg, tg.kind === 'elite'); destroyEnemy(tg); }
@@ -364,7 +417,11 @@
           if (b.life <= 0 || b.y < -30 || b.x < -30 || b.x > W + 30) bullets.splice(k, 1);
         }
 
-        // --- particles ---
+        // --- particles & explosions ---
+        for (k = explosions.length - 1; k >= 0; k--) {
+          explosions[k].t += dt;
+          if (explosions[k].t >= explosions[k].dur) explosions.splice(k, 1);
+        }
         for (k = sparks.length - 1; k >= 0; k--) {
           var s = sparks[k];
           s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 1 - dt * 3; s.vy *= 1 - dt * 3;
@@ -372,13 +429,15 @@
         }
         for (k = debris.length - 1; k >= 0; k--) {
           var db = debris[k];
-          db.life -= dt; db.x += db.vx * dt; db.y += db.vy * dt; db.rot += db.rv * dt;
+          db.life -= dt; db.x += db.vx * dt; db.y += db.vy * dt;
           if (db.life <= 0) debris.splice(k, 1);
         }
         for (k = waves.length - 1; k >= 0; k--) { waves[k].life -= dt; if (waves[k].life <= 0) waves.splice(k, 1); }
 
         // --- background ---
         warp += ((endTimer >= 0 ? 5 : 1) - warp) * Math.min(1, dt * 2);
+        bgScroll += 10 * warp * dt;
+        starScroll += 24 * warp * dt;
         for (var l = 0; l < layers.length; l++) {
           var ly = layers[l], arr = stars[l];
           for (var m = 0; m < arr.length; m++) {
@@ -387,15 +446,10 @@
             if (st.y > H + 10) { st.y = -10; st.x = api.rand(0, W); }
           }
         }
-        for (k = 0; k < nebulas.length; k++) {
-          var nb = nebulas[k];
-          nb.y += 5 * warp * dt;
-          if (nb.y - nb.r > H) { nb.y = -nb.r; nb.x = api.rand(100, W - 100); }
-        }
         planet.y += 7 * warp * dt;
-        if (planet.y - planet.r * 2 > H) newPlanet(false);
-        moon.y += 10 * warp * dt;
-        if (moon.y - moon.r > H) { moon.y = -40; moon.x = api.rand(40, W - 40); }
+        if (planet.y - 120 > H) newPlanet(false);
+        moon.y += 11 * warp * dt;
+        if (moon.y - 48 > H) { moon.y = -48; moon.x = api.rand(60, W - 60); }
 
         refreshTarget();
 
@@ -450,211 +504,135 @@
         ship.ang = angleLerp(ship.ang, a, 0.75);
       }
 
-      // ================= rendering =================
-      function drawBackground(g) {
-        g.fillStyle = cache.bg;
-        g.fillRect(0, 0, W, H);
-
-        // nebulas
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        for (var k = 0; k < nebulas.length; k++) {
-          var nb = nebulas[k];
-          if (!nb.grad) {
-            nb.grad = g.createRadialGradient(0, 0, 0, 0, 0, nb.r);
-            nb.grad.addColorStop(0, nb.col + '0.22)');
-            nb.grad.addColorStop(0.5, nb.col + '0.08)');
-            nb.grad.addColorStop(1, nb.col + '0)');
+      // ================= pixel-art rendering =================
+      function drawMirroredTile(g, img, sw, sh, scrollY) {
+        // Seamless vertical loop using alternating upright + vertically-flipped tiles
+        var span = H * 2;
+        var off = Math.floor(wrap(scrollY, span));
+        for (var idx = -1; idx <= 2; idx++) {
+          var y0 = off - idx * H;
+          if (y0 > H || y0 + H < 0) continue;
+          if ((idx & 1) === 0) {
+            g.drawImage(img, 0, 0, sw, sh, 0, y0, W, H);
+          } else {
+            g.save();
+            g.translate(0, y0 + H);
+            g.scale(1, -1);
+            g.drawImage(img, 0, 0, sw, sh, 0, 0, W, H);
+            g.restore();
           }
-          g.save();
-          g.translate(nb.x, nb.y);
-          g.rotate(nb.ph);
-          g.scale(1.5, 0.8 + Math.sin(t * 0.3 + nb.ph) * 0.05);
-          g.fillStyle = nb.grad;
-          g.beginPath(); g.arc(0, 0, nb.r, 0, TAU); g.fill();
-          g.restore();
         }
-        g.restore();
+      }
 
-        // far stars (twinkling dots)
+      function drawBackground(g) {
+        g.imageSmoothingEnabled = false;
+        // 1. Dithered deep-space nebula backdrop
+        var bg = SPRITES.bg_space;
+        if (bg && bg.ready && bg.img.naturalWidth) {
+          drawMirroredTile(g, bg.img, 320, 180, bgScroll);
+        } else {
+          g.fillStyle = cache.bg;
+          g.fillRect(0, 0, W, H);
+        }
+
+        // 2. Parallax pixel star clusters (Ansimuz bg_stars.png)
+        var bs = SPRITES.bg_stars;
+        if (bs && bs.ready && bs.img.naturalWidth) {
+          var sy = Math.floor(wrap(starScroll, H));
+          g.globalAlpha = 0.78;
+          g.drawImage(bs.img, 0, 0, 320, 180, 0, sy - H, W, H);
+          g.drawImage(bs.img, 0, 0, 320, 180, 0, sy, W, H);
+          g.globalAlpha = 1;
+        }
+
+        // 3. Far twinkling pixel stars & tiny pixel cross-stars
         var arr = stars[0];
-        for (k = 0; k < arr.length; k++) {
+        for (var k = 0; k < arr.length; k++) {
           var st = arr[k];
-          g.globalAlpha = 0.3 + 0.35 * (1 + Math.sin(t * 2 + st.tw));
+          var tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 2 + st.tw));
+          var sx = Math.round(st.x), sy2 = Math.round(st.y);
+          g.globalAlpha = tw;
           g.fillStyle = st.hue;
-          g.fillRect(st.x, st.y, 1.2, 1.2);
+          if (st.cross && tw > 0.65) {
+            g.fillRect(sx - 3, sy2, 7, 1);
+            g.fillRect(sx, sy2 - 3, 1, 7);
+            g.fillRect(sx - 1, sy2 - 1, 3, 3);
+          } else {
+            g.fillRect(sx, sy2, 2, 2);
+          }
         }
         g.globalAlpha = 1;
 
+        // 4. Pixel planet & pixel cratered moon
         drawPlanet(g);
         drawMoon(g);
 
-        // mid & near stars (streaks)
-        g.lineCap = 'round';
+        // 5. Mid & near pixel warp streaks
         for (var l = 1; l < layers.length; l++) {
           var ly = layers[l];
           arr = stars[l];
-          g.strokeStyle = l === 1 ? 'rgba(200,220,255,' + ly.alpha + ')' : 'rgba(255,255,255,' + ly.alpha + ')';
-          g.lineWidth = ly.size;
-          var len = Math.max(1.5, ly.speed * warp * ly.streak);
-          g.beginPath();
+          g.fillStyle = l === 1 ? 'rgba(186,216,255,' + ly.alpha + ')' : 'rgba(240,249,255,' + ly.alpha + ')';
+          var len = Math.max(3, Math.round(ly.speed * warp * ly.streak));
+          var sz = ly.size;
           for (k = 0; k < arr.length; k++) {
-            g.moveTo(arr[k].x, arr[k].y);
-            g.lineTo(arr[k].x, arr[k].y - len);
+            g.fillRect(Math.round(arr[k].x), Math.round(arr[k].y - len), sz, len);
           }
-          g.stroke();
         }
       }
 
       function drawPlanet(g) {
-        var p = planet, st = p.style;
-        if (!p.grad) {
-          p.grad = g.createRadialGradient(-p.r * 0.4, -p.r * 0.4, p.r * 0.1, 0, 0, p.r);
-          p.grad.addColorStop(0, st.a);
-          p.grad.addColorStop(0.7, st.b);
-          p.grad.addColorStop(1, '#0b0b1e');
+        var p = planet;
+        var dw = 96 * 2, dh = 96 * 2;
+        if (!drawSpriteCell(g, 'planets', p.kind, 0, 96, 96, Math.round(p.x - dw / 2), Math.round(p.y - dh / 2), dw, dh, null)) {
+          g.fillStyle = '#334155';
+          g.beginPath(); g.arc(p.x, p.y, 56, 0, TAU); g.fill();
         }
-        g.save();
-        g.translate(p.x, p.y);
-        g.globalAlpha = 0.9;
-        // ring back half
-        g.rotate(p.tilt);
-        g.strokeStyle = st.ring;
-        g.lineWidth = 6;
-        g.beginPath(); g.ellipse(0, 0, p.r * 1.75, p.r * 0.42, 0, Math.PI, TAU); g.stroke();
-        // body
-        g.fillStyle = p.grad;
-        g.beginPath(); g.arc(0, 0, p.r, 0, TAU); g.fill();
-        // bands
-        g.save();
-        g.beginPath(); g.arc(0, 0, p.r, 0, TAU); g.clip();
-        g.fillStyle = 'rgba(255,255,255,0.08)';
-        g.fillRect(-p.r, -p.r * 0.35, p.r * 2, p.r * 0.16);
-        g.fillRect(-p.r, p.r * 0.1, p.r * 2, p.r * 0.1);
-        g.fillStyle = 'rgba(0,0,0,0.12)';
-        g.fillRect(-p.r, p.r * 0.32, p.r * 2, p.r * 0.12);
-        g.restore();
-        // ring front half
-        g.strokeStyle = st.ring;
-        g.lineWidth = 6;
-        g.beginPath(); g.ellipse(0, 0, p.r * 1.75, p.r * 0.42, 0, 0, Math.PI); g.stroke();
-        g.lineWidth = 2;
-        g.strokeStyle = 'rgba(255,255,255,0.25)';
-        g.beginPath(); g.ellipse(0, 0, p.r * 1.55, p.r * 0.34, 0, 0, Math.PI); g.stroke();
-        g.restore();
-        g.globalAlpha = 1;
       }
 
       function drawMoon(g) {
-        g.fillStyle = '#94a3b8';
-        g.beginPath(); g.arc(moon.x, moon.y, moon.r, 0, TAU); g.fill();
-        g.fillStyle = 'rgba(15,23,42,0.45)';
-        g.beginPath(); g.arc(moon.x + 5, moon.y + 4, moon.r * 0.95, 0, TAU); g.fill();
-        g.fillStyle = 'rgba(71,85,105,0.8)';
-        g.beginPath(); g.arc(moon.x - 5, moon.y - 3, 3, 0, TAU); g.arc(moon.x + 3, moon.y - 7, 2, 0, TAU); g.fill();
+        var dw = 32 * 2, dh = 32 * 2;
+        if (!drawSpriteCell(g, 'moon', 0, 0, 32, 32, Math.round(moon.x - dw / 2), Math.round(moon.y - dh / 2), dw, dh, null)) {
+          g.fillStyle = '#94a3b8';
+          g.beginPath(); g.arc(moon.x, moon.y, 18, 0, TAU); g.fill();
+        }
       }
 
       // ---------- player ship ----------
       function drawShip(g) {
         var rx = -Math.sin(ship.ang) * ship.recoil * 6, ry = Math.cos(ship.ang) * ship.recoil * 6;
         g.save();
-        g.translate(PX + rx, PY + ry + Math.sin(t * 2.2) * 2);
+        g.translate(Math.round(PX + rx), Math.round(PY + ry + Math.sin(t * 2.2) * 2));
 
-        // engine glow halo
+        // Subtle engine glow halo
         g.save();
         g.globalCompositeOperation = 'lighter';
         g.fillStyle = cache.glow;
-        g.globalAlpha = 0.7 + Math.sin(t * 20) * 0.1;
-        g.beginPath(); g.arc(0, 18, 60, 0, TAU); g.fill();
+        g.globalAlpha = 0.65 + Math.sin(t * 20) * 0.1;
+        g.beginPath(); g.arc(0, 16, 54, 0, TAU); g.fill();
         g.restore();
         g.globalAlpha = 1;
 
         g.rotate(ship.ang);
 
-        // flames
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        var fl = 1 + Math.sin(t * 40) * 0.15 + Math.sin(t * 23) * 0.1 + ship.recoil * 0.3;
-        g.fillStyle = cache.flame;
-        for (var s = -1; s <= 1; s += 2) {
-          g.save();
-          g.translate(s * 11, 20);
-          g.scale(1, fl);
-          g.beginPath();
-          g.moveTo(-5, 0);
-          g.quadraticCurveTo(0, 40, 5, 0);
-          g.closePath();
-          g.fill();
-          g.restore();
+        // Choose banking column (0..4) from aim angle, and thruster flame row (0..1)
+        var bankCol = clamp(Math.round(2 + ship.ang * 1.8), 0, 4);
+        var flameRow = Math.floor(t * 14) % 2;
+        var scale = 3;
+        var dw = 18 * scale, dh = 26 * scale; // 54x78
+        if (!drawSpriteCell(g, 'player_ship', bankCol, flameRow, 18, 26, -(dw >> 1), -(dh >> 1) + 4, dw, dh, null)) {
+          g.fillStyle = '#60a5fa';
+          g.fillRect(-16, -24, 32, 48);
         }
-        g.restore();
 
-        // wings
-        var wing = g.createLinearGradient(-40, 0, 40, 0);
-        wing.addColorStop(0, '#6366f1');
-        wing.addColorStop(0.5, '#c7d2fe');
-        wing.addColorStop(1, '#6366f1');
-        g.fillStyle = wing;
-        g.beginPath();
-        g.moveTo(0, -12);
-        g.lineTo(38, 10);
-        g.lineTo(40, 20);
-        g.lineTo(14, 16);
-        g.lineTo(0, 22);
-        g.lineTo(-14, 16);
-        g.lineTo(-40, 20);
-        g.lineTo(-38, 10);
-        g.closePath();
-        g.fill();
-        // wing tips
-        g.fillStyle = '#f472b6';
-        g.beginPath(); g.moveTo(38, 10); g.lineTo(42, 0); g.lineTo(42, 22); g.lineTo(40, 20); g.closePath(); g.fill();
-        g.beginPath(); g.moveTo(-38, 10); g.lineTo(-42, 0); g.lineTo(-42, 22); g.lineTo(-40, 20); g.closePath(); g.fill();
-        // wing tip lights
-        var blink = (t % 1) < 0.5;
-        g.fillStyle = blink ? '#fb7185' : '#4ade80';
-        g.beginPath(); g.arc(-42, -1, 2.2, 0, TAU); g.arc(42, -1, 2.2, 0, TAU); g.fill();
-
-        // engine pods
-        g.fillStyle = '#334155';
-        roundRect(g, -16, 6, 10, 16, 3); g.fill();
-        roundRect(g, 6, 6, 10, 16, 3); g.fill();
-        g.fillStyle = '#7dd3fc';
-        g.fillRect(-14, 19, 6, 3);
-        g.fillRect(8, 19, 6, 3);
-
-        // fuselage
-        var body = g.createLinearGradient(-12, 0, 12, 0);
-        body.addColorStop(0, '#94a3b8');
-        body.addColorStop(0.45, '#f8fafc');
-        body.addColorStop(1, '#64748b');
-        g.fillStyle = body;
-        g.beginPath();
-        g.moveTo(0, -34);
-        g.quadraticCurveTo(12, -14, 10, 18);
-        g.lineTo(-10, 18);
-        g.quadraticCurveTo(-12, -14, 0, -34);
-        g.fill();
-        // stripe
-        g.fillStyle = '#f472b6';
-        g.fillRect(-2, 0, 4, 16);
-        // cockpit
-        var cp = g.createLinearGradient(0, -24, 0, -4);
-        cp.addColorStop(0, '#e0f2fe');
-        cp.addColorStop(1, '#0284c7');
-        g.fillStyle = cp;
-        g.beginPath(); g.ellipse(0, -13, 5, 10, 0, 0, TAU); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.8)';
-        g.beginPath(); g.ellipse(-1.5, -17, 1.5, 4, 0, 0, TAU); g.fill();
-
-        // muzzle flash
+        // Crisp pixel muzzle flash
         if (ship.muzzle > 0) {
+          var ms = Math.round(6 + ship.muzzle * 8);
           g.save();
           g.globalCompositeOperation = 'lighter';
           g.fillStyle = 'rgba(125,211,252,' + ship.muzzle + ')';
-          g.beginPath(); g.arc(0, -36, 5 + ship.muzzle * 7, 0, TAU); g.fill();
+          g.fillRect(-(ms >> 1), -38 - (ms >> 1), ms, ms);
           g.fillStyle = 'rgba(255,255,255,' + ship.muzzle + ')';
-          g.beginPath(); g.arc(0, -36, 3 + ship.muzzle * 3, 0, TAU); g.fill();
+          g.fillRect(-3, -41, 6, 6);
           g.restore();
         }
         g.restore();
@@ -664,318 +642,170 @@
 
       function drawShield(g) {
         var base = 0.08 + Math.sin(t * 3) * 0.03;
-        var a = base + ship.shieldT * 0.6;
+        var a = base + ship.shieldT * 0.65;
         g.save();
         g.translate(PX, PY);
         g.globalCompositeOperation = 'lighter';
-        g.strokeStyle = 'rgba(56,189,248,' + a + ')';
-        g.lineWidth = 2 + ship.shieldT * 3;
-        g.beginPath(); g.arc(0, 0, SHIELD_R + ship.shieldT * 6, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
-        // hex shimmer
-        g.strokeStyle = 'rgba(125,211,252,' + (a * 0.6) + ')';
-        g.lineWidth = 1;
-        for (var k = 0; k < 6; k++) {
-          var ang = Math.PI * 1.1 + k * 0.16 * Math.PI + Math.sin(t + k) * 0.02;
-          var hx = Math.cos(ang) * (SHIELD_R - 8), hy = Math.sin(ang) * (SHIELD_R - 8);
-          hex(g, hx, hy, 6);
+        // Stepped pixel-arc energy shield along top hemisphere
+        g.fillStyle = 'rgba(56,189,248,' + a + ')';
+        var rad = SHIELD_R + ship.shieldT * 5;
+        var segs = 22;
+        for (var k = 0; k <= segs; k++) {
+          var ang = Math.PI * 1.06 + (k / segs) * Math.PI * 0.88;
+          var sx = Math.round(Math.cos(ang) * rad);
+          var sy = Math.round(Math.sin(ang) * rad);
+          g.fillRect(sx - 2, sy - 2, 4, 4);
         }
         if (ship.shieldT > 0) {
-          var ix = ship.shieldHitX * SHIELD_R, iy = ship.shieldHitY * SHIELD_R;
+          var ix = Math.round(ship.shieldHitX * SHIELD_R), iy = Math.round(ship.shieldHitY * SHIELD_R);
+          var br = Math.round(12 + (1 - ship.shieldT) * 26);
           g.fillStyle = 'rgba(186,230,253,' + ship.shieldT * 0.8 + ')';
-          g.beginPath(); g.arc(ix, iy, 8 + (1 - ship.shieldT) * 30, 0, TAU); g.fill();
+          g.fillRect(ix - (br >> 1), iy - (br >> 1), br, br);
         }
         g.restore();
-      }
-
-      function hex(g, x, y, r) {
-        g.beginPath();
-        for (var k = 0; k < 6; k++) {
-          var a = k * Math.PI / 3;
-          if (k === 0) g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-          else g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-        }
-        g.closePath();
-        g.stroke();
-      }
-
-      function roundRect(g, x, y, w, h, r) {
-        g.beginPath();
-        g.moveTo(x + r, y);
-        g.arcTo(x + w, y, x + w, y + h, r);
-        g.arcTo(x + w, y + h, x, y + h, r);
-        g.arcTo(x, y + h, x, y, r);
-        g.arcTo(x, y, x + w, y, r);
-        g.closePath();
       }
 
       // ---------- enemies ----------
-      function drawThruster(g, x, y, len, col) {
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        var f = len * (1 + Math.sin(t * 35 + x) * 0.2);
-        g.fillStyle = col;
-        g.beginPath();
-        g.moveTo(x - 3.5, y);
-        g.quadraticCurveTo(x, y - f, x + 3.5, y);
-        g.closePath();
-        g.fill();
-        g.restore();
-      }
-
-      function drawDrone(g, e) {
-        var r = e.r;
-        // body disc
-        var grd = g.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r * 1.2);
-        grd.addColorStop(0, '#e9d5ff');
-        grd.addColorStop(0.5, '#8b5cf6');
-        grd.addColorStop(1, '#3b0764');
-        g.fillStyle = grd;
-        g.beginPath(); g.ellipse(0, 0, r * 1.15, r * 0.85, 0, 0, TAU); g.fill();
-        // spinning lights ring
-        for (var k = 0; k < 8; k++) {
-          var a = k / 8 * TAU + e.age * 2.5;
-          var on = (k + Math.floor(e.age * 8)) % 4 === 0;
-          g.fillStyle = on ? '#fef08a' : 'rgba(250,204,21,0.35)';
-          g.beginPath(); g.arc(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.62, 2.2, 0, TAU); g.fill();
-        }
-        // eye
-        var eg = g.createRadialGradient(0, 0, 1, 0, 0, r * 0.45);
-        eg.addColorStop(0, '#fff');
-        eg.addColorStop(0.4, '#f0abfc');
-        eg.addColorStop(1, '#a21caf');
-        g.fillStyle = eg;
-        g.beginPath(); g.arc(0, r * 0.05, r * 0.42, 0, TAU); g.fill();
-        g.fillStyle = '#1e1b4b';
-        g.beginPath(); g.arc(0, r * 0.15, r * 0.15, 0, TAU); g.fill();
-      }
-
-      function drawFighter(g, e) {
-        var r = e.r;
-        drawThruster(g, -r * 0.35, -r * 0.7, 16, 'rgba(251,146,60,0.9)');
-        drawThruster(g, r * 0.35, -r * 0.7, 16, 'rgba(251,146,60,0.9)');
-        var grd = g.createLinearGradient(-r, 0, r, 0);
-        grd.addColorStop(0, '#7f1d1d');
-        grd.addColorStop(0.5, '#f87171');
-        grd.addColorStop(1, '#7f1d1d');
-        g.fillStyle = grd;
-        g.beginPath();
-        g.moveTo(0, r * 1.05);
-        g.lineTo(r * 0.35, r * 0.2);
-        g.lineTo(r * 1.15, -r * 0.15);
-        g.lineTo(r * 1.0, -r * 0.55);
-        g.lineTo(r * 0.45, -r * 0.4);
-        g.lineTo(r * 0.3, -r * 0.75);
-        g.lineTo(-r * 0.3, -r * 0.75);
-        g.lineTo(-r * 0.45, -r * 0.4);
-        g.lineTo(-r * 1.0, -r * 0.55);
-        g.lineTo(-r * 1.15, -r * 0.15);
-        g.lineTo(-r * 0.35, r * 0.2);
-        g.closePath();
-        g.fill();
-        g.strokeStyle = 'rgba(254,202,202,0.6)';
-        g.lineWidth = 1.5;
-        g.stroke();
-        // canopy
-        g.fillStyle = '#fde047';
-        g.beginPath(); g.ellipse(0, r * 0.05, r * 0.17, r * 0.35, 0, 0, TAU); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.7)';
-        g.beginPath(); g.ellipse(-r * 0.05, -r * 0.05, r * 0.05, r * 0.14, 0, 0, TAU); g.fill();
-      }
-
-      function drawRock(g, e) {
-        var v = e.verts, r = e.r;
-        g.rotate(e.rot);
-        var grd = g.createRadialGradient(-r * 0.4, -r * 0.4, 2, 0, 0, r * 1.1);
-        grd.addColorStop(0, '#d6b38a');
-        grd.addColorStop(0.6, '#8b6b4a');
-        grd.addColorStop(1, '#3f2e20');
-        g.fillStyle = grd;
-        g.beginPath();
-        g.moveTo(v[0], v[1]);
-        for (var k = 2; k < v.length; k += 2) g.lineTo(v[k], v[k + 1]);
-        g.closePath();
-        g.fill();
-        g.strokeStyle = 'rgba(253,230,138,0.25)';
-        g.lineWidth = 1.5;
-        g.stroke();
-        g.fillStyle = 'rgba(40,25,15,0.45)';
-        g.beginPath(); g.arc(r * 0.25, -r * 0.2, r * 0.22, 0, TAU); g.fill();
-        g.beginPath(); g.arc(-r * 0.35, r * 0.3, r * 0.15, 0, TAU); g.fill();
-        g.beginPath(); g.arc(r * 0.1, r * 0.45, r * 0.1, 0, TAU); g.fill();
-      }
-
-      function drawElite(g, e) {
-        var r = e.r;
-        // glow
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        var gl = g.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.8);
-        gl.addColorStop(0, 'rgba(74,222,128,0.35)');
-        gl.addColorStop(1, 'rgba(74,222,128,0)');
-        g.fillStyle = gl;
-        g.beginPath(); g.arc(0, 0, r * 1.8, 0, TAU); g.fill();
-        g.restore();
-
-        drawThruster(g, -r * 0.5, -r * 0.8, 22, 'rgba(74,222,128,0.9)');
-        drawThruster(g, r * 0.5, -r * 0.8, 22, 'rgba(74,222,128,0.9)');
-
-        // rotating outer spikes
-        g.save();
-        g.rotate(e.age * 0.8);
-        g.fillStyle = '#14532d';
-        g.beginPath();
-        for (var k = 0; k < 8; k++) {
-          var a = k / 8 * TAU;
-          g.moveTo(Math.cos(a - 0.12) * r * 0.9, Math.sin(a - 0.12) * r * 0.9);
-          g.lineTo(Math.cos(a) * r * 1.25, Math.sin(a) * r * 1.25);
-          g.lineTo(Math.cos(a + 0.12) * r * 0.9, Math.sin(a + 0.12) * r * 0.9);
-        }
-        g.fill();
-        g.restore();
-
-        // hexagonal hull
-        var grd = g.createRadialGradient(-r * 0.3, -r * 0.3, 3, 0, 0, r);
-        grd.addColorStop(0, '#bbf7d0');
-        grd.addColorStop(0.5, '#16a34a');
-        grd.addColorStop(1, '#052e16');
-        g.fillStyle = grd;
-        g.beginPath();
-        for (k = 0; k < 6; k++) {
-          var ha = k / 6 * TAU + Math.PI / 6;
-          if (k === 0) g.moveTo(Math.cos(ha) * r, Math.sin(ha) * r);
-          else g.lineTo(Math.cos(ha) * r, Math.sin(ha) * r);
-        }
-        g.closePath();
-        g.fill();
-        g.strokeStyle = 'rgba(187,247,208,0.6)';
-        g.lineWidth = 2;
-        g.stroke();
-
-        // armour progress arc (how much of the word is typed)
-        var frac = e.typed / e.token.length;
-        g.strokeStyle = 'rgba(15,23,42,0.6)';
-        g.lineWidth = 5;
-        g.beginPath(); g.arc(0, 0, r * 0.68, 0, TAU); g.stroke();
-        g.strokeStyle = '#facc15';
-        g.beginPath(); g.arc(0, 0, r * 0.68, -Math.PI / 2, -Math.PI / 2 + frac * TAU); g.stroke();
-
-        // pulsing core
-        var pulse = 0.8 + Math.sin(t * 6) * 0.2;
-        var core = g.createRadialGradient(0, 0, 1, 0, 0, r * 0.45);
-        core.addColorStop(0, '#ffffff');
-        core.addColorStop(0.5, '#86efac');
-        core.addColorStop(1, 'rgba(22,163,74,0)');
-        g.fillStyle = core;
-        g.beginPath(); g.arc(0, 0, r * 0.45 * pulse, 0, TAU); g.fill();
-      }
-
       function drawEnemy(g, e) {
-        var hit = e.hitT > 0 ? e.hitT / 0.12 : 0;
+        var hit = e.hitT > 0 ? e.hitT / 0.14 : 0;
+        var flashing = e.hitT > 0.05;
         g.save();
-        g.translate(e.x, e.y);
+        g.translate(Math.round(e.x), Math.round(e.y));
         if (e.dead) {
-          // flicker & shake while the finishing bolt is on its way
-          g.translate(Math.sin(t * 90) * 2, 0);
-          g.globalAlpha = 0.6 + Math.sin(t * 60) * 0.4;
+          g.translate(Math.round(Math.sin(t * 90) * 2), 0);
+          g.globalAlpha = 0.65 + Math.sin(t * 60) * 0.35;
         }
-        var bank = e.amp ? Math.cos(e.age * e.freq + e.ph) * 0.25 : 0;
+        var bank = e.amp ? Math.cos(e.age * e.freq + e.ph) * 0.22 : 0;
         if (e.kind !== 'rock') g.rotate(-bank);
-        g.scale(1 + hit * 0.15, 1 - hit * 0.1);
+        else g.rotate(e.rot);
+        g.scale(1 + hit * 0.12, 1 - hit * 0.08);
 
-        if (e.kind === 'drone') drawDrone(g, e);
-        else if (e.kind === 'fighter') drawFighter(g, e);
-        else if (e.kind === 'rock') drawRock(g, e);
-        else drawElite(g, e);
-
-        if (hit > 0) {
+        var drawn = false;
+        if (e.kind === 'drone') {
+          var dFrame = Math.floor(e.age * 10 + e.ph) % 2;
+          var dw = 18 * 3, dh = 18 * 3; // 54x54
+          drawn = drawSpriteCell(g, 'enemy_drone', dFrame, 0, 18, 18, -(dw >> 1), -(dh >> 1), dw, dh, flashing ? '#ffffff' : null);
+          if (!drawn) { g.fillStyle = flashing ? '#ffffff' : '#a855f7'; g.fillRect(-20, -20, 40, 40); }
+        } else if (e.kind === 'fighter') {
+          var fFrame = Math.floor(e.age * 12 + e.ph) % 2;
+          var fw = 34 * 3, fh = 18 * 3; // 102x54
+          drawn = drawSpriteCell(g, 'enemy_fighter', fFrame, 0, 34, 18, -(fw >> 1), -(fh >> 1), fw, fh, flashing ? '#ffffff' : null);
+          if (!drawn) { g.fillStyle = flashing ? '#ffffff' : '#ef4444'; g.fillRect(-34, -20, 68, 40); }
+        } else if (e.kind === 'rock') {
+          var rw = 20 * 3, rh = 20 * 3; // 60x60
+          drawn = drawSpriteCell(g, 'asteroids', e.variant, 0, 20, 20, -(rw >> 1), -(rh >> 1), rw, rh, flashing ? '#ffffff' : null);
+          if (!drawn) { g.fillStyle = flashing ? '#ffffff' : '#a87b54'; g.fillRect(-22, -22, 44, 44); }
+        } else {
+          // Elite heavy emerald dreadnought
+          g.save();
           g.globalCompositeOperation = 'lighter';
-          g.fillStyle = 'rgba(255,255,255,' + hit * 0.45 + ')';
-          g.beginPath(); g.arc(0, 0, e.r * 0.9, 0, TAU); g.fill();
+          g.fillStyle = cache.eliteGlow;
+          g.beginPath(); g.arc(0, 0, 68, 0, TAU); g.fill();
+          g.restore();
+
+          var eFrame = Math.floor(e.age * 10 + e.ph) % 2;
+          var ew = 34 * 3, eh = 34 * 3; // 102x102
+          drawn = drawSpriteCell(g, 'enemy_elite', eFrame, 0, 34, 34, -(ew >> 1), -(eh >> 1), ew, eh, flashing ? '#ffffff' : null);
+          if (!drawn) { g.fillStyle = flashing ? '#ffffff' : '#22c55e'; g.fillRect(-36, -36, 72, 72); }
+
+          // Typing armor progress bar right above elite hull
+          if (!e.dead && e.token.length > 0) {
+            var frac = e.typed / e.token.length;
+            var bw = 64, bh = 6;
+            g.fillStyle = 'rgba(15,23,42,0.85)';
+            g.fillRect(-bw / 2 - 1, -58, bw + 2, bh + 2);
+            g.fillStyle = '#4ade80';
+            g.fillRect(-bw / 2, -57, Math.round(bw * (1 - frac)), bh);
+            if (frac > 0) {
+              g.fillStyle = '#facc15';
+              g.fillRect(-bw / 2 + Math.round(bw * (1 - frac)), -57, Math.round(bw * frac), bh);
+            }
+          }
         }
+
         g.restore();
         g.globalAlpha = 1;
       }
 
       function drawLock(g, e) {
-        var rr = e.r + 12 + Math.sin(t * 10) * 2;
+        var rr = Math.round(e.r + 16 + Math.sin(t * 10) * 2);
+        var cx = Math.round(e.x), cy = Math.round(e.y);
+        var arm = 12, th = 3;
+        g.fillStyle = '#facc15';
+        // Crisp pixel corner brackets
+        g.fillRect(cx - rr, cy - rr, arm, th);
+        g.fillRect(cx - rr, cy - rr, th, arm);
+        g.fillRect(cx + rr - arm, cy - rr, arm, th);
+        g.fillRect(cx + rr - th, cy - rr, th, arm);
+        g.fillRect(cx - rr, cy + rr - th, arm, th);
+        g.fillRect(cx - rr, cy + rr - arm, th, arm);
+        g.fillRect(cx + rr - arm, cy + rr - th, arm, th);
+        g.fillRect(cx + rr - th, cy + rr - arm, th, arm);
+
+        // Aim line from ship
         g.save();
-        g.translate(e.x, e.y);
-        g.strokeStyle = 'rgba(250,204,21,0.95)';
-        g.lineWidth = 2.5;
-        // corner brackets
-        for (var k = 0; k < 4; k++) {
-          g.save();
-          g.rotate(k * Math.PI / 2 + Math.PI / 4);
-          g.beginPath();
-          g.moveTo(rr - 8, -rr * 0.35);
-          g.lineTo(rr, 0);
-          g.lineTo(rr - 8, rr * 0.35);
-          g.stroke();
-          g.restore();
-        }
-        g.restore();
-        // aim line from ship
-        g.save();
-        g.strokeStyle = 'rgba(250,204,21,0.18)';
+        g.strokeStyle = 'rgba(250,204,21,0.22)';
         g.setLineDash([6, 8]);
-        g.lineDashOffset = -t * 40;
-        g.lineWidth = 1.5;
+        g.lineDashOffset = -t * 44;
+        g.lineWidth = 2;
         g.beginPath();
-        g.moveTo(PX + Math.sin(ship.ang) * 36, PY - Math.cos(ship.ang) * 36);
-        g.lineTo(e.x, e.y);
+        g.moveTo(PX + Math.sin(ship.ang) * 38, PY - Math.cos(ship.ang) * 38);
+        g.lineTo(cx, cy);
         g.stroke();
         g.restore();
       }
 
       function drawBullets(g) {
-        g.save();
-        g.globalCompositeOperation = 'lighter';
-        g.lineCap = 'round';
+        var bf = Math.floor(t * 16) % 2;
         for (var k = 0; k < bullets.length; k++) {
           var b = bullets[k];
-          var sp2 = Math.sqrt(b.vx * b.vx + b.vy * b.vy) || 1;
-          var tx = b.x - b.vx / sp2 * 22, ty = b.y - b.vy / sp2 * 22;
-          g.strokeStyle = b.isFinal ? 'rgba(250,204,21,0.6)' : 'rgba(56,189,248,0.55)';
-          g.lineWidth = b.isFinal ? 8 : 6;
-          g.beginPath(); g.moveTo(tx, ty); g.lineTo(b.x, b.y); g.stroke();
-          g.strokeStyle = '#ffffff';
-          g.lineWidth = 2.5;
-          g.beginPath(); g.moveTo(tx + (b.x - tx) * 0.4, ty + (b.y - ty) * 0.4); g.lineTo(b.x, b.y); g.stroke();
+          var ang = Math.atan2(b.vx, -b.vy);
+          g.save();
+          g.translate(Math.round(b.x), Math.round(b.y));
+          g.rotate(ang);
+          var row = b.isFinal ? 1 : 0;
+          var sz = b.isFinal ? 36 : 32;
+          if (!drawSpriteCell(g, 'laser_bolts', bf, row, 16, 16, -(sz >> 1), -(sz >> 1), sz, sz, null)) {
+            g.fillStyle = b.isFinal ? '#facc15' : '#38bdf8';
+            g.fillRect(-3, -12, 6, 24);
+          }
+          g.restore();
         }
-        g.restore();
       }
 
       function drawEffects(g) {
+        // Multi-frame pixel sprite explosions
+        for (var k = 0; k < explosions.length; k++) {
+          var ex = explosions[k];
+          if (ex.t < 0) continue;
+          var fi = Math.min(4, Math.floor((ex.t / ex.dur) * 5));
+          var sz = 16 * ex.scale;
+          drawSpriteCell(g, 'explosion', fi, 0, 16, 16, Math.round(ex.x - sz / 2), Math.round(ex.y - sz / 2), sz, sz, null);
+        }
+
+        // Shockwaves & pixel sparks
         g.save();
         g.globalCompositeOperation = 'lighter';
-        for (var k = 0; k < waves.length; k++) {
+        for (k = 0; k < waves.length; k++) {
           var w = waves[k], f = 1 - w.life / w.max;
-          g.strokeStyle = 'rgba(253,230,138,' + (1 - f) * 0.8 + ')';
-          g.lineWidth = 6 * (1 - f) + 1;
-          g.beginPath(); g.arc(w.x, w.y, w.r * (0.3 + f), 0, TAU); g.stroke();
-          if (f < 0.25) {
-            g.fillStyle = 'rgba(255,255,255,' + (1 - f * 4) * 0.7 + ')';
-            g.beginPath(); g.arc(w.x, w.y, w.r * 0.5 * (1 - f * 2), 0, TAU); g.fill();
-          }
+          g.strokeStyle = 'rgba(253,230,138,' + (1 - f) * 0.7 + ')';
+          g.lineWidth = Math.max(2, Math.round(5 * (1 - f)));
+          g.beginPath(); g.arc(Math.round(w.x), Math.round(w.y), Math.round(w.r * (0.35 + f)), 0, TAU); g.stroke();
         }
-        g.lineCap = 'round';
-        g.lineWidth = 2;
         for (k = 0; k < sparks.length; k++) {
           var s = sparks[k];
-          g.strokeStyle = s.col;
+          g.fillStyle = s.col;
           g.globalAlpha = clamp(s.life / 0.3, 0, 1);
-          g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - s.vx * 0.03, s.y - s.vy * 0.03); g.stroke();
+          g.fillRect(Math.round(s.x) - 1, Math.round(s.y) - 1, 3, 3);
         }
         g.restore();
+
+        // Crisp square pixel debris chunks
         for (k = 0; k < debris.length; k++) {
           var d = debris[k];
-          g.save();
           g.globalAlpha = clamp(d.life / 0.4, 0, 1);
-          g.translate(d.x, d.y);
-          g.rotate(d.rot);
           g.fillStyle = d.col;
-          g.fillRect(-d.s / 2, -d.s / 3, d.s, d.s * 0.66);
-          g.restore();
+          g.fillRect(Math.round(d.x - d.s / 2), Math.round(d.y - d.s / 2), d.s, d.s);
         }
         g.globalAlpha = 1;
       }
@@ -999,10 +829,12 @@
         for (k = 0; k < enemies.length; k++) {
           e = enemies[k];
           if (e.dead || e === locked) continue;
-          api.drawToken(g, e.token, e.x, e.y + e.r + 22, { typed: 0, size: e.kind === 'elite' ? labelSize + 3 : labelSize });
+          var yOff = e.kind === 'elite' ? 66 : 42;
+          api.drawToken(g, e.token, e.x, e.y + yOff, { typed: 0, size: e.kind === 'elite' ? labelSize + 3 : labelSize });
         }
         if (locked && !locked.dead) {
-          api.drawToken(g, locked.token, locked.x, locked.y + locked.r + 22, {
+          var lyOff = locked.kind === 'elite' ? 66 : 42;
+          api.drawToken(g, locked.token, locked.x, locked.y + lyOff, {
             typed: locked.typed, size: locked.kind === 'elite' ? labelSize + 3 : labelSize, active: true
           });
         }
@@ -1016,7 +848,7 @@
         update: update,
         render: render,
         destroy: function () {
-          enemies.length = 0; bullets.length = 0; sparks.length = 0; debris.length = 0; waves.length = 0;
+          enemies.length = 0; bullets.length = 0; sparks.length = 0; debris.length = 0; waves.length = 0; explosions.length = 0;
           locked = null;
         }
       };

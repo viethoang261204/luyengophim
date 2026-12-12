@@ -1,0 +1,21 @@
+# Space (Phi Đội Ngân Hà) Pixel-Art Credits
+
+All ships, enemies, asteroids, projectiles, explosions, planets, and space backgrounds under `assets/space/` are derived from verified **CC0 1.0 Universal (Public Domain)** pixel-art packs hosted on OpenGameArt.org, harmonized onto a unified 3× pixel grid with crisp 1px dark outlines and multi-frame animations.
+
+- **License:** **CC0 1.0 Universal (Public Domain Dedication)** — https://creativecommons.org/publicdomain/zero/1.0/
+
+## File-by-File Provenance
+
+| Asset File | Role | Upstream CC0 Source | Modifications | License |
+| --- | --- | --- | --- | --- |
+| `player_ship.png` | Player Starfighter (5 banking poses × 2 thruster frames) | **Space Ship Shooter Pixel Art Assets** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-ship-shooter-pixel-art-assets (`spritesheets/ship.png`) | Recolored hull to heroic silver-white & royal indigo with cyan cockpit & flames, added crisp 1px dark outline | CC0 1.0 |
+| `enemy_drone.png` | Alien Scout Drone (2-frame thruster/pulse) | **Space Ship Shooter Pixel Art Assets** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-ship-shooter-pixel-art-assets (`spritesheets/enemy-small.png`) | Boosted violet/magenta contrast and added crisp 1px dark outline | CC0 1.0 |
+| `enemy_fighter.png` | Enemy Crimson Fighter (2-frame twin thrusters) | **Space Ship Shooter Pixel Art Assets** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-ship-shooter-pixel-art-assets (`spritesheets/enemy-medium.png`) | Recolored crimson-scarlet armor with golden canopy & fiery thrusters, added crisp 1px dark outline | CC0 1.0 |
+| `enemy_elite.png` | Enemy Emerald Dreadnought Elite (2-frame triple thrusters) | **Space Ship Shooter Pixel Art Assets** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-ship-shooter-pixel-art-assets (`spritesheets/enemy-big.png`) | Recolored emerald-green heavy cruiser with glowing lime-cyan reactor & thrusters, added crisp 1px dark outline | CC0 1.0 |
+| `asteroids.png` | 3 Pixel Asteroid Variants | **I ARE SPACESHIP (16x16 space sprites)** by Blarumyrran — https://opengameart.org/content/i-are-spaceship-16x16-space-sprites (`i_are_spaceship.png`) | Extracted cratered pixel asteroid, created 3 color/orientation variants (sandstone, slate-iron, copper) with 1px dark outline | CC0 1.0 |
+| `laser_bolts.png` | Cyan Laser Bolts & Golden Final Plasma Orbs (2×2 frames) | **Space Ship Shooter Pixel Art Assets** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-ship-shooter-pixel-art-assets (`spritesheets/laser-bolts.png`) | Brightened cyan bolts and recolored final plasma orbs to blazing gold | CC0 1.0 |
+| `explosion.png` | 5-Frame Pixel Explosion Sheet | **Space Ship Shooter Pixel Art Assets** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-ship-shooter-pixel-art-assets (`spritesheets/explosion.png`) | Used directly on unified pixel grid | CC0 1.0 |
+| `bg_space.png` | Deep Space Dithered Nebula Backdrop | **Space Background** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-background-3 (`layers/parallax-space-backgound.png`) | Resized via nearest-neighbor to 320×180 and hue-shifted to cosmic indigo-violet | CC0 1.0 |
+| `bg_stars.png` | Parallax Pixel Star Clusters | **Space Background** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-background-3 (`layers/parallax-space-stars.png`) | Tiled cleanly to 320×180 and brightened to pale cyan-white starlight | CC0 1.0 |
+| `planets.png` | 4 Pixel Planets (Ringed Crimson, Ice Giant, Ringed Saturn, Violet World) | **Space Background** by Luis Zuno (@ansimuz) — https://opengameart.org/content/space-background-3 (`parallax-space-ring-planet.png`, `parallax-space-big-planet.png`) & **Pixel Planets** by Snabisch — https://opengameart.org/content/pixel-planets (`planets.png`) | Packed into 96×96 × 4 strip; rotated ringed planet horizontally, hue-varied ice & violet worlds, cleanly extracted ringed Saturn | CC0 1.0 |
+| `moon.png` | Cratered Pixel Moon | **Pixel Planets** by Snabisch — https://opengameart.org/content/pixel-planets (`planets.png`) | Extracted cratered grey moon cleanly without frame border and added 1px dark outline | CC0 1.0 |
