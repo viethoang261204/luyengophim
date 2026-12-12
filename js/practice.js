@@ -6,40 +6,7 @@
   save.practice = save.practice || {};
   const I = (n, fb) => TT.icon(n, fb);
 
-  const VI = [
-    'Học, học nữa, học mãi.',
-    'Có công mài sắt, có ngày nên kim.',
-    'Đi một ngày đàng, học một sàng khôn.',
-    'Uống nước nhớ nguồn, ăn quả nhớ người trồng cây.',
-    'Một cây làm chẳng nên non, ba cây chụm lại nên hòn núi cao.',
-    'Không thầy đố mày làm nên.',
-    'Tốt gỗ hơn tốt nước sơn.',
-    'Lời nói chẳng mất tiền mua, lựa lời mà nói cho vừa lòng nhau.',
-    'Hôm nay trời nắng đẹp, chúng em cùng nhau đi dã ngoại ở công viên.',
-    'Mỗi ngày luyện gõ phím mười lăm phút, tay sẽ nhớ vị trí các phím.',
-    'Hãy đặt hai ngón trỏ lên phím F và J, rồi nhìn màn hình thay vì nhìn bàn phím.',
-    'Bạn Lan rất thích đọc truyện tranh vào mỗi buổi tối cuối tuần.',
-    'Lớp tám có nhiều môn học mới như hóa học, vật lý và tin học.',
-    'Con mèo nhà em có bộ lông màu vàng và đôi mắt xanh biếc.',
-    'Mùa hè năm nay, cả gia đình em sẽ đi du lịch biển Nha Trang.',
-    'Hà Nội là thủ đô của nước Cộng hòa xã hội chủ nghĩa Việt Nam.',
-    'Việt Nam có hình chữ S, trải dài từ Hà Giang đến mũi Cà Mau.',
-    'Thời gian quý hơn vàng bạc, đừng để nó trôi qua vô ích.',
-    'Sau cơn mưa trời lại sáng, cầu vồng hiện ra thật rực rỡ.',
-    'Em luôn cố gắng hoàn thành bài tập về nhà trước khi đi chơi.',
-    'Đọc sách giúp chúng ta mở mang kiến thức và hiểu thêm về thế giới.',
-    'Bố mẹ em làm việc vất vả để lo cho anh em em được đi học.',
-    'Trên cánh đồng lúa chín vàng, những chú cò trắng đang bay lượn.',
-    'Máy tính là công cụ hữu ích nếu chúng ta biết sử dụng đúng cách.',
-    'Gõ mười ngón giúp bạn làm bài nhanh hơn và đỡ mỏi tay hơn.',
-    'Thất bại là mẹ thành công, đừng bao giờ bỏ cuộc giữa chừng.',
-    'Buổi sáng, em thường dậy sớm tập thể dục rồi ăn sáng cùng gia đình.',
-    'Bánh chưng xanh, dưa hành, câu đối đỏ là những hình ảnh quen thuộc ngày Tết.',
-    'Chú chó nhỏ vẫy đuôi mừng rỡ mỗi khi em đi học về.',
-    'Cô giáo dặn chúng em phải giữ gìn sách vở sạch sẽ và cẩn thận.',
-    'Nước chảy đá mòn, kiên trì luyện tập thì việc gì cũng làm được.',
-    'Những ngôi sao lấp lánh trên bầu trời đêm như đang mỉm cười với em.'
-  ];
+  const VI = TT.content.VI;
 
   const TIERS = [
     [10, 'Khởi động', 80], [15, 'Làm quen', 100], [20, 'Tập đi', 120], [25, 'Tăng tốc', 140],
@@ -50,7 +17,7 @@
   const TIER_COL = ['#a8dda0', '#a3d5ec', '#f8d979', '#f6b98e', '#c9b6e8', '#9fdccb', '#f4a6b0', '#a8dda0', '#a3d5ec', '#f8d979', '#f6b98e', '#f4a6b0'];
   const PASS_ACC = 90;
 
-  let lang = save.settings.prLang || 'vi';
+  const lang = 'vi'; // all typing content is Vietnamese
 
   /* ---------------- text helpers */
   const nfc = (s) => (s || '').normalize('NFC');
@@ -119,7 +86,7 @@
     $('#prList').querySelectorAll('.pr-card').forEach((b) => b.addEventListener('click', () => { TT.audio.unlock(); TT.audio.play('click'); startRun(+b.dataset.i); }));
   }
   document.querySelectorAll('#prLang button').forEach((b) =>
-    b.addEventListener('click', () => { lang = b.dataset.lang; save.settings.prLang = lang; TT.persist(); TT.audio.play('click'); if (run && !run.done) startRun(run.tier); else renderList(); }));
+    b.addEventListener('click', () => TT.audio.play('click')));
 
   /* ---------------- RUN */
   let run = null, raf = 0;

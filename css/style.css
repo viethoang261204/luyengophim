@@ -52,15 +52,11 @@ kbd { font-family: var(--mono); font-size: 0.7em; padding: 1px 7px; border-radiu
 .floating-keys span { position: absolute; bottom: -80px; width: 50px; height: 50px; display: grid; place-items: center; font: 800 22px var(--mono); color: var(--ink2); border-radius: 12px; background: var(--card); border: 2px solid var(--ink3); box-shadow: 0 4px 0 var(--ink3); opacity: 0.55; transform: scale(var(--s)); animation: floatUp linear infinite; }
 @keyframes floatUp { to { transform: translateY(-115vh) rotate(40deg) scale(var(--s)); } }
 .home-wrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 30px; padding: 20px; text-align: center; }
-.logo-keys { display: flex; gap: 12px; justify-content: center; margin-bottom: 10px; }
-.logo-keys span { width: 62px; height: 62px; display: grid; place-items: center; font: 800 30px var(--mono); border-radius: 14px; border: var(--b); box-shadow: 0 6px 0 var(--ink); animation: keyBob 2.6s ease-in-out infinite; }
-.logo-keys span:nth-child(1) { background: var(--rose); transform: rotate(-6deg); }
-.logo-keys span:nth-child(2) { background: var(--butter); animation-delay: 0.2s; }
-.logo-keys span:nth-child(3) { background: var(--sky); animation-delay: 0.4s; }
-@keyframes keyBob { 0%, 100% { translate: 0 0; } 15% { translate: 0 5px; box-shadow: 0 1px 0 var(--ink); } 30% { translate: 0 -3px; } }
+.logo-mark { display: block; margin: 0 auto 6px; width: 104px; height: 104px; transform: rotate(-4deg); animation: markBob 3s ease-in-out infinite; }
+@keyframes markBob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
 .logo h1 { font-size: clamp(60px, 9vw, 112px); line-height: 0.95; font-weight: 800; letter-spacing: -1px; color: var(--ink); }
-.logo h1 b { position: relative; z-index: 0; }
-.logo h1 b::after { content: ""; position: absolute; left: -4px; right: -6px; bottom: 16%; height: 26%; background: var(--green); border-radius: 8px; z-index: -1; transform: rotate(-1.5deg); }
+.logo h1 b { position: relative; z-index: 0; display: inline-block; }
+.logo h1 b::before { content: ""; position: absolute; z-index: -1; left: -0.05em; right: -0.07em; top: 0.44em; height: 0.34em; background: var(--green); border-radius: 0.12em; transform: skewX(-8deg) rotate(-1.5deg); }
 .tagline { font-size: 20px; color: var(--ink2); margin-top: 16px; position: relative; }
 .tagline b { color: var(--ink); background: var(--butter); padding: 0 6px; border-radius: 6px; }
 .home-actions { display: flex; flex-direction: column; gap: 16px; align-items: center; }
@@ -336,3 +332,9 @@ kbd { font-family: var(--mono); font-size: 0.7em; padding: 1px 7px; border-radiu
 .pr-help { text-align: center; font-size: 13px; color: var(--ink2); font-weight: 600; }
 .pr-input { position: absolute; left: -9999px; top: 0; width: 10px; height: 10px; opacity: 0; }
 #prKb .kb-area { padding-top: 4px; }
+
+/* Vietnamese input for boss fights (hidden textarea so Unikey/EVKey/Telex can compose) */
+.game-input { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
+.game-telex { position: absolute; left: 50%; bottom: calc(36.7% + 8px); transform: translateX(-50%); padding: 4px 14px; border-radius: 12px; background: rgba(255, 253, 247, 0.92); border: 2px solid var(--ink); font-size: 15px; font-weight: 700; color: var(--ink2); white-space: nowrap; pointer-events: none; z-index: 3; }
+.game-telex code { font: 800 16px var(--mono); color: var(--ink); background: var(--butter); padding: 0 6px; border-radius: 6px; margin-left: 4px; }
+.game-telex.bad { border-color: var(--red); color: var(--red); }

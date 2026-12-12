@@ -2,55 +2,46 @@
 (function () {
   const TT = (window.TT = window.TT || {});
 
-  const WORDS = (
-    'a ad add ads all as ask asks dad dads fad fads fall falls flask flasks glad gas had hall halls has half hash lad lads lass sad salad salads shall flash dash gash lash slash sash ash alas gall jag jags lag lags sag hag shag dahl gala galas glass flag flags slag' +
-    ' the of and to in is it you that he was for on are with as his they be at one have this from or had by hot word but what some we can out other were all there when up use your how said an each she which do their time if will way about many then them write would like so these her long make thing see him two has look more day could go come did number sound no most people my over know water than call first who may down side been now find any new work part take get place made live where after back little only round man year came show every good me give our under name very through just form sentence great think say help low line differ turn cause much mean before move right boy old too same tell does set three want air well also play small end put home read hand port large spell add even land here must big high such follow act why ask men change went light kind off need house picture try us again animal point mother world near build self earth father head stand own page should country found answer school grow study still learn plant cover food sun four between state keep eye never last let thought city tree cross farm hard start might story saw far sea draw left late run while press close night real life few north open seem together next white children begin got walk example ease paper group always music those both mark often letter until mile river car feet care second book carry took science eat room friend began idea fish mountain stop once base hear horse cut sure watch color face wood main enough plain girl usual young ready above ever red list though feel talk bird soon body dog family direct pose leave song measure door product black short numeral class wind question happen complete ship area half rock order fire south problem piece told knew pass since top whole king space heard best hour better true during hundred five remember step early hold west ground interest reach fast verb sing listen six table travel less morning ten simple several vowel toward war lay against pattern slow center love person money serve appear road map rain rule govern pull cold notice voice unit power town fine certain fly fall lead cry dark machine note wait plan figure star box noun field rest correct able pound done beauty drive stood contain front teach week final gave green oh quick develop ocean warm free minute strong special mind behind clear tail produce fact street inch multiply nothing course stay wheel full force blue object decide surface deep moon island foot system busy test record boat common gold possible plane stead dry wonder laugh thousand ago ran check game shape equate hot miss brought heat snow tire bring yes distant fill east paint language among quiet zero quiz zone zoo zebra jazz fizz buzz lazy crazy maze size prize freeze jump joke join juice jungle just quite queen quest quote equal liquid query vex box fox mix six fix taxi oxygen expert extra next text exit wax keyboard type typing speed master level coin ninja rocket planet galaxy dragon castle magic knight shield sword hero quest power pixel'
+  // Every word in the game is Vietnamese. Regular mini-games train key positions one key at a time
+  // (Vietnamese IME off), so they use the words WITHOUT accents; boss fights and timed practice
+  // use the full accented text (typed with Unikey/EVKey/Telex).
+  const stripVi = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+
+  const VI_WORDS = (
+    'a à á ạ ả ai ái ải ám an ăn anh ánh ao áo ấm âm ấy ba bà bá bạ bả bác bạc bài bãi bàn bán bạn bản bánh bao báo bảo bay bảy bắc bằng bắt bé bể bên bến bệnh bếp bia biển biết bình bò bỏ bóng bố bộ bốn bông bờ bởi bụi bún buổi bút bữa bước bức cà cá cả cách cái cam cảm cánh cao cát cau cày căn cần câu cây có cỏ con còn công cốc cơm cờ cũ củ của cùng cũng cửa cười cha chai chạy chào cháo chân chăm chắc chậm chè chén chỉ chị chim chín chính cho chó chỗ chơi chợ chú chúc chung chúng chữ chưa chuối chuyện có dạ dài dạy dán dao dâu dây dễ dép dê dì dịp do dọn dù dùng dưa dừa dưới đá đã đài đàn đang đánh đào đau đăng đắt đầu đây đất đậu đẹp đen đèn đến đêm để đều đi địa điện đọc đỏ đói đón đồ đổ đội đông đồng đợi đời đủ đúng đường được gà gạo gác gan gần gấu gặp gậy ghế ghi gì gia giá giải giày giấy giỏ giỏi giờ giữ giúp góc gỗ gối gửi hai hái hàm hàng hạt hay hãy hát hè hẹn hết hiểu hình hoa hóa học hỏi hồ hộp hôm hơn hồng hùng hương hữu im ít kem kéo kẹo kể kế kết khá khác khăn khám khen khi khó khoa khỏe khô không khu khung kia kim kính lá là lạ lại làm lành lạnh lão lăn lắm lâu lấy lên lề lễ lịch lo lò lọ lõi lớn lớp lời lúa lúc luôn lửa lưng lược ly mã má mai mãi màn mang mạnh mát mau màu mây mặt mắt mặc mẹ mèo mệt mì miền miệng mình mỗi mới mời mở mua mùa muối muốn mũ mưa mực mười nai nam nào não nay này nắng năm nằm nấu nên nét nếu ngã ngay ngày ngắn ngồi ngọt ngủ nghe nghỉ nghĩ ngoài ngón người nhà nhanh nhạc nhảy nhận nhau nhẹ nhiều nhìn nhỏ nhớ như nhưng nói nón nóng nồi nước nữa ở ổ ô ông ốc phải phần phim phím phố phòng phút quà quả quán quần quê quên quý ra rá rau rắn rất rồi rộng rổ rơi rửa rừng sách sạch sai sáng sao sau sáu say sắp sân sân sẽ sóng sông số sơn sớm sữa sức ta tà tai tài tám tàu tay tắm tâm tập tất tết thả thái thay thầy thấy thẻ thêm thì thích thịt thơ thời thu thú thua thư thứ thương tiếng tiền tim tìm tin to tóc tô tối tôi tốt tờ trà trái trăng trắng trẻ trên trò trời trong trống trung trước trường tuổi tuần tủ tuyết từ tự từng tươi ước ừ và vai vàng vào vải vâng vẽ về vệ vì việc viết vịt vở vỗ vui vừa vườn xa xanh xe xem xin xinh xong xuân xuống ý yêu'
   ).split(' ').filter(Boolean);
+  const WORDS = Array.from(new Set(VI_WORDS.map(stripVi).concat(['da', 'la', 'ha', 'ga', 'sa', 'kha', 'gia'])));
 
-  const SENTENCES = [
-    'The quick brown fox jumps over the lazy dog.',
-    'Practice makes progress, not perfection.',
-    'Keep your fingers on the home row and look at the screen.',
-    'A journey of a thousand miles begins with a single step.',
-    'Small daily improvements lead to stunning results.',
-    'The early bird catches the worm, but the second mouse gets the cheese.',
-    'Typing fast is great, but typing accurately is even better.',
-    'Every expert was once a beginner who never gave up.',
-    'Pack my box with five dozen liquor jugs.',
-    'How vexingly quick daft zebras jump!',
-    'Sphinx of black quartz, judge my vow.',
-    'The five boxing wizards jump quickly.',
-    'Do not watch the clock; do what it does and keep going.',
-    'Success is the sum of small efforts repeated day in and day out.',
-    'Learning never exhausts the mind.',
-    'The best time to plant a tree was twenty years ago; the second best time is now.',
-    'Stay calm, breathe slowly, and let your fingers find the keys.',
-    'Rivers know this: there is no hurry, we shall get there some day.',
-    'Dream big, start small, and act now.',
-    'Knowledge is power, and practice is the key that unlocks it.',
-    'Bright stars shine over the quiet mountain village tonight.',
-    'Our team of brave heroes marched toward the dark castle.',
-    'The dragon guarded a chest full of shining golden coins.',
-    'A good programmer types with all ten fingers.',
-    'Music, art, and science make the world a better place.',
-    'Water the plants, feed the cat, and call your mother.',
-    'Never stop exploring the wonderful world around you.',
-    'Hard work beats talent when talent does not work hard.',
-    'The ocean was calm and the sky was full of colorful kites.',
-    'Read a little every day and your mind will grow strong.',
-    'On 12 May 2024, 345 students typed 67 words per minute!',
-    'Call me at 555-0199 before 9:30 or after 18:45, okay?',
-    'The total was $1,250.75 (including 10% tax & fees).',
-    'Email us at hello@keyquest.io or visit #typing-club.',
-    'Use [brackets], {braces}, and <angles> wisely: a = b + c * 2;',
-    'If (x > 10 && y < 5) { score += 100; }',
-    'Is it "fast" or \'faster\'? Ask 3 friends; they will know!',
-    'Ten little robots danced around 7 big blue boxes.'
+  const VI_SENTENCES = [
+    'Học, học nữa, học mãi.',
+    'Có công mài sắt, có ngày nên kim.',
+    'Đi một ngày đàng, học một sàng khôn.',
+    'Uống nước nhớ nguồn, ăn quả nhớ người trồng cây.',
+    'Không thầy đố mày làm nên.',
+    'Tốt gỗ hơn tốt nước sơn.',
+    'Hãy đặt hai ngón trỏ lên phím F và J.',
+    'Mỗi ngày luyện gõ phím mười lăm phút, tay sẽ nhớ vị trí các phím.',
+    'Bạn Lan rất thích đọc truyện tranh vào cuối tuần.',
+    'Con mèo nhà em có bộ lông màu vàng.',
+    'Sau cơn mưa trời lại sáng.',
+    'Gõ mười ngón giúp bạn làm bài nhanh hơn.',
+    'Thất bại là mẹ thành công, đừng bỏ cuộc.',
+    'Chú chó nhỏ vẫy đuôi mừng rỡ khi em đi học về.',
+    'Nước chảy đá mòn, kiên trì thì việc gì cũng xong.',
+    'Lớp em có 35 bạn, trong đó có 18 bạn nữ.',
+    'Ngày 2/9/1945 là ngày Quốc khánh Việt Nam.',
+    'Giá vé xem phim là 85.000 đồng (đã gồm thuế).',
+    'Hẹn gặp lúc 7:30 sáng thứ Hai, nhớ mang theo bút & vở!',
+    'Gửi thư cho cô giáo qua địa chỉ: lop8a@truonghoc.vn',
+    'Điểm số = (bài 1 + bài 2) * 2; đạt 10/10 là xuất sắc!',
+    'Bạn có biết "Hà Nội" có bao nhiêu quận không?',
+    'Đội em đã ghi được 3 bàn thắng trong 90 phút.'
   ];
+  const SENTENCES = VI_SENTENCES.map(stripVi);
 
-  const SYMBOL_WORDS = ['#tag', '@home', '(ok)', 'x+y', '$50', '100%', 'a&b', '*star*', 'e-mail', 'top_10', 'a=b', '[1]', '{x}', '<tag>', 'why?', 'wow!', 'yes:', 'no;', '"hi"', "it's", '5^2', 'a/b', '~home', 'C:\\', '3.14', '1,000', '|x|', 'x-1', 'go!', '@me', 'f(x)', '#1'];
+  const SYMBOL_WORDS = ['#lop8', '@nha', '(ok)', 'x+y', '50k', '100%', 'a&b', '*sao*', 'e-mail', 'top_10', 'a=b', '[1]', '{x}', '<the>', 'sao?', 'hay!', 'co:', 'khong;', '"chao"', "vui'", '5^2', 'a/b', '~nha', 'C:\\', '3.14', '1.000', '|x|', 'x-1', 'di!', '@ban', 'f(x)', '#1'];
 
-  const NAMES = ['Anna', 'Ben', 'Hanoi', 'Paris', 'London', 'Tokyo', 'Linh', 'Minh', 'Lan', 'Nam', 'Mai', 'Hoa', 'Bao', 'John', 'Kate', 'Lucy', 'Mark', 'Rome', 'Seoul', 'Sydney', 'Oslo', 'Cairo', 'Dubai', 'Vietnam', 'Monday', 'Friday', 'January', 'Quest', 'Dragon', 'Ninja', 'Galaxy'];
+  const NAMES = ['An', 'Anh', 'Lan', 'Linh', 'Minh', 'Nam', 'Mai', 'Hoa', 'Bao', 'Hung', 'Huong', 'Tuan', 'Trang', 'Dung', 'Khoa', 'Long', 'Phuong', 'Quang', 'Thao', 'Vy', 'HaNoi', 'Hue', 'Vinh', 'Sapa', 'Dalat', 'Saigon', 'Viet', 'Hai', 'Ba', 'Tet', 'Thang'];
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function pick(a) { return a[(Math.random() * a.length) | 0]; }
@@ -193,5 +184,40 @@
     return { nextToken, passage };
   };
 
-  TT.content = { WORDS, SENTENCES };
+  const VI = [
+    'Học, học nữa, học mãi.',
+    'Có công mài sắt, có ngày nên kim.',
+    'Đi một ngày đàng, học một sàng khôn.',
+    'Uống nước nhớ nguồn, ăn quả nhớ người trồng cây.',
+    'Một cây làm chẳng nên non, ba cây chụm lại nên hòn núi cao.',
+    'Không thầy đố mày làm nên.',
+    'Tốt gỗ hơn tốt nước sơn.',
+    'Lời nói chẳng mất tiền mua, lựa lời mà nói cho vừa lòng nhau.',
+    'Hôm nay trời nắng đẹp, chúng em cùng nhau đi dã ngoại ở công viên.',
+    'Mỗi ngày luyện gõ phím mười lăm phút, tay sẽ nhớ vị trí các phím.',
+    'Hãy đặt hai ngón trỏ lên phím F và J, rồi nhìn màn hình thay vì nhìn bàn phím.',
+    'Bạn Lan rất thích đọc truyện tranh vào mỗi buổi tối cuối tuần.',
+    'Lớp tám có nhiều môn học mới như hóa học, vật lý và tin học.',
+    'Con mèo nhà em có bộ lông màu vàng và đôi mắt xanh biếc.',
+    'Mùa hè năm nay, cả gia đình em sẽ đi du lịch biển Nha Trang.',
+    'Hà Nội là thủ đô của nước Cộng hòa xã hội chủ nghĩa Việt Nam.',
+    'Việt Nam có hình chữ S, trải dài từ Hà Giang đến mũi Cà Mau.',
+    'Thời gian quý hơn vàng bạc, đừng để nó trôi qua vô ích.',
+    'Sau cơn mưa trời lại sáng, cầu vồng hiện ra thật rực rỡ.',
+    'Em luôn cố gắng hoàn thành bài tập về nhà trước khi đi chơi.',
+    'Đọc sách giúp chúng ta mở mang kiến thức và hiểu thêm về thế giới.',
+    'Bố mẹ em làm việc vất vả để lo cho anh em em được đi học.',
+    'Trên cánh đồng lúa chín vàng, những chú cò trắng đang bay lượn.',
+    'Máy tính là công cụ hữu ích nếu chúng ta biết sử dụng đúng cách.',
+    'Gõ mười ngón giúp bạn làm bài nhanh hơn và đỡ mỏi tay hơn.',
+    'Thất bại là mẹ thành công, đừng bao giờ bỏ cuộc giữa chừng.',
+    'Buổi sáng, em thường dậy sớm tập thể dục rồi ăn sáng cùng gia đình.',
+    'Bánh chưng xanh, dưa hành, câu đối đỏ là những hình ảnh quen thuộc ngày Tết.',
+    'Chú chó nhỏ vẫy đuôi mừng rỡ mỗi khi em đi học về.',
+    'Cô giáo dặn chúng em phải giữ gìn sách vở sạch sẽ và cẩn thận.',
+    'Nước chảy đá mòn, kiên trì luyện tập thì việc gì cũng làm được.',
+    'Những ngôi sao lấp lánh trên bầu trời đêm như đang mỉm cười với em.'
+  ];
+
+  TT.content = { WORDS, SENTENCES, VI, VI_WORDS, stripVi };
 })();

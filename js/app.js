@@ -155,7 +155,8 @@
         <div class="goal"><span>${I('star', '⭐')}</span><div>3 sao: <b>${l.targetWpm} WPM</b> & ≥96%</div></div>
       </div>
       ${l.id <= 3 ? `<div class="tip">${I('hand', '💡')} Đặt 4 ngón tay trái lên <b>A S D F</b>, 4 ngón phải lên <b>J K L ;</b> — hai phím F và J có gờ nổi để bạn sờ thấy. Nhìn màn hình, không nhìn bàn phím!</div>` : ''}
-      <div class="tip warn">${I('keyboard', '⌨️')} Nhớ <b>tắt bộ gõ tiếng Việt</b> (Unikey/EVKey → chế độ E) trước khi chơi.</div>
+      ${l.isBoss ? `<div class="tip warn">${I('keyboard', '⌨️')} Trận Boss gõ <b>tiếng Việt có dấu</b> — hãy <b>bật</b> Unikey/EVKey (Telex). Gõ sai thì bấm <kbd>Backspace</kbd> sửa.</div>`
+        : `<div class="tip warn">${I('keyboard', '⌨️')} Màn này gõ <b>tiếng Việt không dấu</b> để luyện vị trí phím — nhớ <b>tắt bộ gõ</b> (Unikey/EVKey → chế độ E).</div>`}
       <div class="modal-actions">
         <button class="btn btn-glass" id="mCancel">Để sau</button>
         <button class="btn btn-primary" id="mStart">Bắt đầu <kbd>Enter</kbd></button>
@@ -206,13 +207,14 @@
     TT.kb.target(null); TT.hands.target(null);
     TT.session.start(l, {
       canvas,
-      onTarget(ch) { const info = TT.kb.target(ch); TT.hands.target(info); },
+      onTarget(ch) { const info = TT.kb.target(viBase(ch)); TT.hands.target(info); },
       onProgress(d, t) { $('#hudBar').style.width = Math.min(100, (d / Math.max(1, t)) * 100) + '%'; $('#hudProg').textContent = `${d}/${t}`; },
       onHearts(h, max) { $('#hudHearts').innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < h ? '' : 'lost'}">${I('heart', '❤')}</i>`).join(''); if (h < max) { const e = $('#hudHearts'); e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); } },
       onMiss() { const st = $('#stage'); st.classList.remove('miss'); void st.offsetWidth; st.classList.add('miss'); },
       onTick: hudTick,
-      onFinish: (r) => setTimeout(() => showResult(l, r), 250)
+      onFinish: (r) => { viStop(); setTimeout(() => showResult(l, r), 250); }
     });
+    viBegin();
   }
   let lastHud = 0;
   function hudTick(s) {
@@ -237,10 +239,10 @@
         <button class="btn btn-glass" id="pRetry">${I('retry', '↻')} Chơi lại</button>
         <button class="btn btn-glass" id="pMap">${I('map', '🗺️')} Về bản đồ</button>
       </div>`, 'small', { Escape: resume, Enter: resume });
-    function resume() { closeModal(); TT.session.pause(false); }
+    function resume() { closeModal(); TT.session.pause(false); viResync(); }
     $('#pResume').onclick = resume;
     $('#pRetry').onclick = () => startLevel(curLevel);
-    $('#pMap').onclick = () => { closeModal(); selWorld = curLevel.world; show('map'); };
+    $('#pMap').onclick = () => { closeModal(); viStop(); selWorld = curLevel.world; show('map'); };
   }
   $('#btnPause').addEventListener('click', pauseGame);
 
@@ -330,7 +332,106 @@
     const t = $('#toast'); t.innerHTML = msg; t.classList.add('show');
     clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 3200);
   }
+  /* Vietnamese boss input: the hidden textarea lets Unikey/EVKey/Telex compose (ờ = o + w + f).
+   * Text is compared word by word: exact chars fire hits, chars whose base letter matches but
+   * whose accents are not finished yet are "pending", anything else is a miss (Backspace to fix). */
+  const gi = $('#gameInput'), gTelex = $('#gameTelex');
+  const vi = { on: false, start: 0, composing: false, lastLen: 0, badCounted: false };
+  function viBase(ch) {
+    if (!ch || ch.length !== 1 || ch.charCodeAt(0) < 128) return ch;
+    if (ch === 'đ') return 'd';
+    if (ch === 'Đ') return 'D';
+    return ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function viGame() { const s = TT.session.active; return s && s.game && s.game.viText ? s : null; }
+  function viBegin() {
+    const s = viGame();
+    vi.on = !!s;
+    gTelex.hidden = true;
+    if (!vi.on) { gi.blur(); return; }
+    vi.start = 0; vi.lastLen = 0; vi.badCounted = false; gi.value = '';
+    gi.focus();
+    if (!(TT.save.settings.viTipShown > 2)) {
+      TT.save.settings.viTipShown = (TT.save.settings.viTipShown || 0) + 1; TT.persist();
+      toast('🇻🇳 Trận Boss gõ <b>tiếng Việt có dấu</b> — bật Unikey/EVKey (Telex) nhé!');
+    }
+  }
+  function viStop() { vi.on = false; gTelex.hidden = true; gi.value = ''; gi.blur(); }
+  function viResync() {
+    const s = viGame(); if (!s || !vi.on) return;
+    vi.start = s.game.viIdx(); vi.lastLen = 0; vi.badCounted = false; gi.value = ''; gi.focus(); viHint();
+  }
+  function viHint(bad) {
+    const s = viGame(); if (!s) return;
+    const text = s.game.viText, idx = s.game.viIdx();
+    if (idx >= text.length) { gTelex.hidden = true; return; }
+    if (bad) { gTelex.hidden = false; gTelex.className = 'game-telex bad'; gTelex.innerHTML = 'Sai rồi — bấm <kbd>Backspace</kbd> để xoá'; return; }
+    let a = idx; while (a > 0 && text[a - 1] !== ' ') a--;
+    let b = text.indexOf(' ', idx); if (b < 0) b = text.length;
+    const word = text.slice(a, b).replace(/[^\p{L}]/gu, '');
+    gTelex.className = 'game-telex';
+    if (word && /[^\x00-\x7f]/.test(word) && TT.practice) { gTelex.hidden = false; gTelex.innerHTML = `Gõ Telex:<code>${TT.practice.telex(word)}</code>`; }
+    else gTelex.hidden = true;
+  }
+  function viSync() {
+    const s = viGame();
+    if (!vi.on || !s || s.over || s.paused) return;
+    if (!s.game.viReady()) { gi.value = ''; return; }
+    const text = s.game.viText;
+    let v = gi.value.normalize('NFC');
+    const grew = v.length > vi.lastLen;
+    let bad = false, hitAny = false;
+    for (let guard = 0; guard < 400; guard++) {
+      let end = text.indexOf(' ', vi.start); if (end < 0) end = text.length;
+      const word = text.slice(vi.start, end);
+      const sp = v.indexOf(' ');
+      const part = sp < 0 ? v : v.slice(0, sp);
+      let p = 0;
+      while (p < part.length && p < word.length && part[p] === word[p]) p++;
+      while (s.game.viIdx() < vi.start + p && !s.over) { TT.session.key(text[s.game.viIdx()]); hitAny = true; }
+      for (let k = p; k < part.length; k++) {
+        if (k >= word.length || viBase(part[k]) !== viBase(word[k])) { bad = true; break; }
+      }
+      if (bad) break;
+      if (sp < 0) break;
+      // a space was typed
+      if (p === word.length && part.length === word.length && end < text.length) {
+        TT.session.key(' '); hitAny = true;
+        vi.start = end + 1;
+        v = v.slice(sp + 1);
+        gi.value = v; // word boundary: safe for the IME to reset here
+        continue;
+      }
+      bad = true; break;
+    }
+    if (bad && !vi.composing) {
+      if (grew && !vi.badCounted) {
+        const idx = s.game.viIdx();
+        TT.session.key(text[idx] === '~' ? '`' : '~'); // register one miss (a char that can't be expected)
+        vi.badCounted = true;
+      }
+      TT.kb.target(null); TT.kb.keys.Backspace && TT.kb.keys.Backspace.classList.add('target');
+      TT.hands.target({ finger: 'R0', shift: false });
+    } else if (!bad) {
+      if (vi.badCounted) { vi.badCounted = false; const n = s.game.viIdx(); const info = TT.kb.target(viBase(text[n])); TT.hands.target(info); }
+      if (grew && !hitAny) TT.audio.play('key'); // accent keystroke still in progress
+    }
+    vi.lastLen = gi.value.normalize('NFC').length;
+    viHint(bad && !vi.composing);
+  }
+  gi.addEventListener('input', viSync);
+  gi.addEventListener('compositionstart', () => { vi.composing = true; });
+  gi.addEventListener('compositionend', () => { vi.composing = false; viSync(); });
+  gi.addEventListener('paste', (e) => e.preventDefault());
+  gi.addEventListener('blur', () => { if (vi.on && current === 'game' && !modal.classList.contains('open')) setTimeout(() => vi.on && !modal.classList.contains('open') && gi.focus(), 0); });
+  $('#stage').addEventListener('mousedown', () => { if (vi.on) setTimeout(() => gi.focus(), 0); });
+
   window.addEventListener('keydown', (e) => {
+    if (vi.on && e.target === gi && !modal.classList.contains('open')) {
+      if (e.key === 'Escape') { e.preventDefault(); pauseGame(); }
+      else if (e.key === 'Enter' || e.key === 'Tab') e.preventDefault();
+      return; // let the IME + textarea handle everything else
+    }
     if (modal.classList.contains('open')) {
       if (modalKeys && modalKeys[e.key]) { e.preventDefault(); modalKeys[e.key](); }
       return;

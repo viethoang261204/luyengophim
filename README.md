@@ -13,10 +13,15 @@ Mở `index.html` bằng Chrome/Edge là chơi (không cần cài gì). Tiến �
 
 ## Luyện tập tính giờ
 Trang chủ → **Luyện tập tính giờ**. 12 mốc từ 10 → 80 WPM: phải gõ hết đoạn văn **trước khi hết giờ** và chính xác ≥ 90% mới qua.
-Có 2 chế độ: **Tiếng Việt có dấu** (bật Unikey/EVKey Telex như bình thường, có gợi ý cách gõ Telex từng từ) và **English**.
+Gõ **tiếng Việt có dấu** (bật Unikey/EVKey Telex như bình thường, có gợi ý cách gõ Telex từng từ).
 
 ## Lưu ý
-Tất cả level đã mở sẵn (tắt trong Cài đặt nếu muốn chơi theo thứ tự). Khi chơi 100 level game: tắt bộ gõ tiếng Việt (Unikey/EVKey → chế độ E). `Esc` = tạm dừng.
+Toàn bộ nội dung gõ là **tiếng Việt**:
+- Các mini-game thường: tiếng Việt **không dấu** (luyện vị trí từng phím) → tắt bộ gõ (Unikey/EVKey → chế độ E).
+- **Trận Boss** và **Luyện tập tính giờ**: tiếng Việt **có dấu** → bật Unikey/EVKey (Telex). Gõ sai thì `Backspace` để sửa.
+
+Tiến độ được lưu trong `localStorage` của trình duyệt: mỗi máy / mỗi trình duyệt có tiến độ riêng, không đồng bộ giữa các máy.
+Tất cả level đã mở sẵn (tắt trong Cài đặt nếu muốn chơi theo thứ tự). `Esc` = tạm dừng.
 
 ## Dev
 - `index.html?unlock=1` — mở khoá mọi level

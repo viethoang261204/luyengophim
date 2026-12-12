@@ -26,21 +26,17 @@
   }
   function hash(n) { n = Math.sin(n * 127.1 + 311.7) * 43758.5453; return n - Math.floor(n); }
 
+  // Boss fights are typed in Vietnamese (with Unikey/EVKey/Telex) - sentences from TT.content.VI
   function buildPassage(api) {
-    var goal = Math.max(8, (api.level && api.level.goal) || 120);
-    var txt = String(api.passage(goal) || '');
-    var guard = 0;
-    while (txt.length < goal * 0.9 && guard++ < 8) {
-      var more = String(api.passage(Math.max(12, goal - txt.length - 1)) || '');
-      if (!more) break;
-      txt += ' ' + more;
+    var goal = Math.max(40, (api.level && api.level.goal) || 120);
+    var pool = (TT.content && TT.content.VI) || [];
+    if (!pool.length) return 'Học, học nữa, học mãi.';
+    var bag = pool.slice(), out = '';
+    while (out.length < goal * 0.9 && bag.length) {
+      var s = bag.splice((Math.random() * bag.length) | 0, 1)[0];
+      out += (out ? ' ' : '') + s;
     }
-    txt = txt.replace(/\s+/g, ' ').trim();
-    if (txt.length > goal * 1.15) {
-      var cut = txt.lastIndexOf(' ', Math.floor(goal * 1.1));
-      if (cut > goal * 0.7) txt = txt.slice(0, cut);
-    }
-    return txt || 'go go go';
+    return out.normalize('NFC').replace(/\s+/g, ' ').trim();
   }
 
   // ---------- passage text panel (cursor, highlight, auto-scroll) ----------
@@ -1577,6 +1573,9 @@
       }
 
       return {
+        viText: text,
+        viIdx: function () { return idx; },
+        viReady: function () { return phase === 'fight'; },
         onKey: function (ch) {
           if (phase !== 'fight') return;
           var need = text[idx];
