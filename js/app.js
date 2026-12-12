@@ -241,7 +241,7 @@
         <button class="btn btn-glass" id="pRetry">${I('retry', '↻')} Chơi lại</button>
         <button class="btn btn-glass" id="pMap">${I('map', '🗺️')} Về bản đồ</button>
       </div>`, 'small', { Escape: resume, Enter: resume });
-    function resume() { closeModal(); TT.session.pause(false); viResync(); }
+    function resume() { closeModal(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); TT.session.pause(false); viResync(); }
     $('#pResume').onclick = resume;
     $('#pRetry').onclick = () => startLevel(curLevel);
     $('#pMap').onclick = () => { closeModal(); viStop(); selWorld = curLevel.world; show('map'); };
@@ -447,17 +447,40 @@
       return;
     }
     if (e.key === 'Escape') { e.preventDefault(); pauseGame(); return; }
-    if (e.key === 'Process' || e.key === 'Unidentified' || e.isComposing || e.keyCode === 229) {
-      if (performance.now() - imeWarned > 4000) { imeWarned = performance.now(); toast('⚠️ Bộ gõ tiếng Việt đang bật — hãy chuyển Unikey/EVKey sang chế độ <b>E</b> (Ctrl+Shift / Alt+Z)'); }
-      e.preventDefault();
-      return;
-    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key.length === 1) {
+    if (e.key === 'Backspace' || e.key === 'Tab') { e.preventDefault(); return; }
+    let ch = e.key;
+    const ime = ch === 'Process' || ch === 'Unidentified' || e.isComposing || e.keyCode === 229 || (ch.length === 1 && ch.charCodeAt(0) > 126);
+    if (ime) {
+      // a Vietnamese IME (Windows Telex, Unikey, EVKey...) is rewriting keys: fall back to the physical key
+      ch = physKey(e);
+      if (performance.now() - imeWarned > 5000) { imeWarned = performance.now(); toast('⚠️ Bộ gõ tiếng Việt đang bật — màn này gõ <b>không dấu</b>: chuyển Unikey/EVKey sang chế độ <b>E</b> (Ctrl+Shift / Alt+Z)'); }
       e.preventDefault();
-      TT.session.key(e.key);
-    } else if (e.key === 'Backspace' || e.key === 'Tab') e.preventDefault();
+      if (!ch) return; // injected accented char (Unikey): ignore it, never count it as an error
+    }
+    if (ch.length !== 1) return;
+    e.preventDefault();
+    // Caps Lock left on by accident: accept the intended letter instead of failing every key
+    const tgt = TT.session.active.target;
+    if (tgt && ch !== tgt && /[a-z]/i.test(ch) && e.getModifierState && e.getModifierState('CapsLock') && swapCase(ch) === tgt) {
+      ch = tgt;
+      if (performance.now() - capsWarned > 5000) { capsWarned = performance.now(); toast('🔠 <b>Caps Lock</b> đang bật — bấm phím Caps Lock (cạnh phím A) để tắt nhé'); }
+    }
+    TT.session.key(ch);
   });
+  let capsWarned = 0;
+  const swapCase = (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase());
+  // US-layout character for a physical key (used when an IME hides e.key)
+  const SHIFTED = { Digit1: '!', Digit2: '@', Digit3: '#', Digit4: '$', Digit5: '%', Digit6: '^', Digit7: '&', Digit8: '*', Digit9: '(', Digit0: ')',
+    Minus: '_', Equal: '+', BracketLeft: '{', BracketRight: '}', Backslash: '|', Semicolon: ':', Quote: '"', Comma: '<', Period: '>', Slash: '?', Backquote: '~' };
+  const PLAIN = { Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`', Space: ' ' };
+  function physKey(e) {
+    const c = e.code || '';
+    if (/^Key[A-Z]$/.test(c)) { const l = c[3].toLowerCase(); const up = e.shiftKey !== (e.getModifierState && e.getModifierState('CapsLock')); return up ? l.toUpperCase() : l; }
+    if (/^Digit\d$/.test(c)) return e.shiftKey ? SHIFTED[c] : c[5];
+    if (e.shiftKey && SHIFTED[c]) return SHIFTED[c];
+    return PLAIN[c] || '';
+  }
   window.addEventListener('blur', () => { if (current === 'game' && TT.session.active && !TT.session.active.over && !modal.classList.contains('open')) pauseGame(); });
 
   document.querySelectorAll('[data-ico]').forEach((e) => { const h = TT.icon(e.dataset.ico); if (h) e.outerHTML = h; });
