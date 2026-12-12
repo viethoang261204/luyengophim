@@ -26,15 +26,41 @@
   }
   function hash(n) { n = Math.sin(n * 127.1 + 311.7) * 43758.5453; return n - Math.floor(n); }
 
-  // Boss fights are typed in Vietnamese (with Unikey/EVKey/Telex) - sentences from TT.content.VI
+  // Boss passages are graded by world (see levels.js):
+  //  - worlds 1-2: short text of unaccented Vietnamese words using only the keys learned so far (IME off)
+  //  - world 3+  : Vietnamese with accents (Unikey/EVKey/Telex); plain sentences first, numbers/symbols later
   function buildPassage(api) {
-    var goal = Math.max(40, (api.level && api.level.goal) || 120);
-    var pool = (TT.content && TT.content.VI) || [];
+    var lv = api.level || {};
+    var goal = Math.max(20, lv.goal || 120);
+    if (!lv.vi) {
+      var txt = String(api.passage(goal) || '');
+      var guard = 0;
+      while (txt.length < goal * 0.85 && guard++ < 8) txt += ' ' + String(api.passage(Math.max(10, goal - txt.length - 1)) || '');
+      txt = txt.replace(/\s+/g, ' ').trim();
+      if (txt.length > goal * 1.15) { var cut = txt.lastIndexOf(' ', Math.floor(goal * 1.1)); if (cut > goal * 0.6) txt = txt.slice(0, cut); }
+      return txt || 'da la ha';
+    }
+    var C = TT.content || {};
+    var pool = (C.VI || []).concat(C.VI_SENTENCES || []);
+    var w = lv.world || 3;
+    pool = pool.filter(function (s) {
+      if (w <= 4 && /[0-9@#$%&*=()\[\]{}<>\/"]/.test(s)) return false; // no digits/symbols before their worlds
+      if (w <= 3 && s.length > 70) return false;                          // first accented boss: short sentences
+      return true;
+    });
     if (!pool.length) return 'Học, học nữa, học mãi.';
     var bag = pool.slice(), out = '';
-    while (out.length < goal * 0.9 && bag.length) {
-      var s = bag.splice((Math.random() * bag.length) | 0, 1)[0];
-      out += (out ? ' ' : '') + s;
+    while (bag.length) {
+      var room = goal * 1.15 - out.length - (out ? 1 : 0);
+      var fit = bag.filter(function (s) { return s.length <= room; });
+      if (!fit.length) {
+        if (out) break;
+        fit = [bag.reduce(function (m, s) { return s.length < m.length ? s : m; })];
+      }
+      var pickS = fit[(Math.random() * fit.length) | 0];
+      bag.splice(bag.indexOf(pickS), 1);
+      out += (out ? ' ' : '') + pickS;
+      if (out.length >= goal * 0.85) break;
     }
     return out.normalize('NFC').replace(/\s+/g, ' ').trim();
   }
@@ -1054,7 +1080,7 @@
       }
 
       return {
-        viText: text,
+        viText: (api.level && api.level.vi) ? text : null,
         viIdx: function () { return idx; },
         viReady: function () { return phase === 'fight'; },
         onKey: function (ch) {

@@ -215,6 +215,11 @@
       else if (mode === 'word') goal = Math.round(10 + t * 22);
       else goal = Math.round((isBoss ? 120 : 90) + t * (isBoss ? 380 : 300));
       if (idx < 3) goal = 14 + idx * 2;
+      // Boss checkpoints scale with what the student has learned so far:
+      // worlds 1-2 = short, unaccented, only learned keys (IME off); from world 3 (all letters known) = Vietnamese with accents.
+      const BOSS_GOAL = [36, 55, 70, 90, 110, 140, 170, 200, 240, 280];
+      const BOSS_WPM = [8, 10, 12, 15, 18, 22, 26, 30, 35, 40];
+      if (isBoss) { goal = BOSS_GOAL[wi]; targetWpm = BOSS_WPM[wi]; }
 
       const lvl = {
         id: idx + 1,
@@ -233,7 +238,8 @@
         lives: idx < 20 ? 5 : idx < 60 ? 4 : 3,
         targetWpm,
         minAcc: idx < 10 ? 75 : idx < 40 ? 82 : idx < 70 ? 88 : 92,
-        isBoss
+        isBoss,
+        vi: isBoss && wi >= 2
       };
       levels.push(lvl);
       w.levels.push(lvl);

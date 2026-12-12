@@ -99,7 +99,7 @@ kbd { font-family: var(--mono); font-size: 0.7em; padding: 1px 7px; border-radiu
 .world-banner h2 { font-size: 34px; line-height: 1.05; }
 .world-banner p { color: var(--ink2); font-weight: 600; }
 .wb-lock { position: absolute; right: 18px; bottom: -14px; background: var(--card); border: 2px solid var(--ink); padding: 2px 14px; border-radius: 99px; font-weight: 700; font-size: 14px; }
-.path-wrap { position: relative; flex: 1; min-height: 420px; border-radius: 24px; background: color-mix(in srgb, var(--c1) 10%, #fffdf7); border: var(--b); }
+.path-wrap { position: relative; flex: 1; min-height: 480px; border-radius: 24px; background: color-mix(in srgb, var(--c1) 10%, #fffdf7); border: var(--b); }
 .path-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .path-svg path { fill: none; stroke: var(--ink3); vector-effect: non-scaling-stroke; stroke-width: 5; stroke-dasharray: 2 14; stroke-linecap: round; stroke-linejoin: round; }
 .node { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; width: 150px; transition: transform 0.15s; }
@@ -338,3 +338,25 @@ kbd { font-family: var(--mono); font-size: 0.7em; padding: 1px 7px; border-radiu
 .game-telex { position: absolute; left: 50%; bottom: calc(36.7% + 8px); transform: translateX(-50%); padding: 4px 14px; border-radius: 12px; background: rgba(255, 253, 247, 0.92); border: 2px solid var(--ink); font-size: 15px; font-weight: 700; color: var(--ink2); white-space: nowrap; pointer-events: none; z-index: 3; }
 .game-telex code { font: 800 16px var(--mono); color: var(--ink); background: var(--butter); padding: 0 6px; border-radius: 6px; margin-left: 4px; }
 .game-telex.bad { border-color: var(--red); color: var(--red); }
+
+/* ---------------- game screen: themed per world */
+#screen-game { --wc1: var(--green); --wc2: var(--sky);
+  background:
+    radial-gradient(1200px 500px at 50% 115%, color-mix(in srgb, var(--wc2) 30%, transparent), transparent 70%),
+    radial-gradient(900px 420px at 50% -10%, color-mix(in srgb, var(--wc1) 22%, transparent), transparent 70%),
+    radial-gradient(color-mix(in srgb, var(--wc1) 30%, #e6d9bf) 1.2px, transparent 1.6px) 0 0 / 24px 24px,
+    var(--paper); }
+#screen-game.is-boss { background:
+    radial-gradient(1200px 520px at 50% 115%, rgba(229, 103, 95, 0.28), transparent 70%),
+    radial-gradient(900px 420px at 50% -10%, color-mix(in srgb, var(--wc1) 22%, transparent), transparent 70%),
+    radial-gradient(#e2cdb6 1.2px, transparent 1.6px) 0 0 / 24px 24px,
+    var(--paper2); }
+.hud { position: relative; background: color-mix(in srgb, var(--wc1) 10%, var(--card)); box-shadow: 0 4px 0 color-mix(in srgb, var(--wc1) 25%, transparent); }
+.hud::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2.5px; height: 4px; background: linear-gradient(90deg, var(--wc1), var(--wc2)); opacity: 0.9; }
+.hud-sub b { color: var(--ink); font-weight: 800; }
+.hud-progress .bar { height: 18px; background: color-mix(in srgb, var(--wc1) 12%, var(--paper2)); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.06); }
+.hud-progress .bar i { background: repeating-linear-gradient(-45deg, var(--wc1) 0 10px, color-mix(in srgb, var(--wc1) 60%, #fff) 10px 20px); }
+.hud-progress span { display: flex; align-items: baseline; gap: 6px; min-width: 96px; }
+.hud-progress span em { font-style: normal; font: 800 12px var(--font); color: var(--ink); background: color-mix(in srgb, var(--wc1) 35%, #fff); border: 1.5px solid var(--ink); border-radius: 99px; padding: 0 7px; }
+.hud-stats div { background: var(--card); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); border-radius: 12px; }
+#canvas { box-shadow: 0 8px 0 var(--ink), 0 24px 44px -12px color-mix(in srgb, var(--wc2) 60%, transparent); }

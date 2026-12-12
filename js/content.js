@@ -55,13 +55,26 @@
     return true;
   }
 
-  // Build pseudo-words from allowed lowercase letters.
+  // Build Vietnamese-like syllables (onset + vowel + optional coda) from the allowed letters;
+  // falls back to random letters only when no vowel is available yet (e.g. the F/J level).
+  const ONSETS = ['b', 'c', 'd', 'g', 'h', 'k', 'l', 'm', 'n', 'p', 'r', 's', 't', 'v', 'x', 'ch', 'kh', 'nh', 'ng', 'ph', 'th', 'tr', 'gi', ''];
+  const NUCLEI = ['a', 'e', 'i', 'o', 'u', 'y', 'ai', 'ao', 'au', 'ay', 'oi', 'ui', 'ia', 'ua', 'eo', 'oa', 'uy', 'ie', 'uo'];
+  const CODAS = ['', '', '', 'c', 'm', 'n', 'p', 't', 'ng', 'nh', 'ch'];
   function pseudo(letters, focus) {
-    const len = 2 + ((Math.random() * 3) | 0);
-    let w = '';
-    for (let i = 0; i < len; i++) {
-      w += Math.random() < 0.45 && focus.length ? pick(focus) : pick(letters);
+    const ok = (x) => x.split('').every((c) => letters.includes(c));
+    const nu = NUCLEI.filter((v) => ok(v) && !/^(ie|uo)$/.test(v));
+    if (nu.length) {
+      const on = ONSETS.filter((c) => ok(c) && c !== 'k');
+      const co = CODAS.filter(ok);
+      for (let tries = 0; tries < 12; tries++) {
+        const w = pick(on.length ? on : ['']) + pick(nu) + pick(co.length ? co : ['']);
+        if (!w) continue;
+        if (!focus.length || tries > 8 || focus.some((f) => w.includes(f))) return w;
+      }
     }
+    const len = 2 + ((Math.random() * 2) | 0);
+    let w = '';
+    for (let i = 0; i < len; i++) w += Math.random() < 0.45 && focus.length ? pick(focus) : pick(letters);
     return w;
   }
 
@@ -219,5 +232,5 @@
     'Những ngôi sao lấp lánh trên bầu trời đêm như đang mỉm cười với em.'
   ];
 
-  TT.content = { WORDS, SENTENCES, VI, VI_WORDS, stripVi };
+  TT.content = { WORDS, SENTENCES, VI, VI_SENTENCES, VI_WORDS, stripVi };
 })();

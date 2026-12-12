@@ -98,7 +98,7 @@
       const row = i < 5 ? 0 : 1;
       const col = row === 0 ? i : 9 - i;
       const x = 10 + col * 20;
-      const y = row === 0 ? 30 + (col % 2) * 10 : 74 - (col % 2) * 10;
+      const y = row === 0 ? 22 + (col % 2) * 8 : 80 - (col % 2) * 8; // keep the two rows far apart so labels never overlap
       return { l, x, y };
     });
     let path = '';
@@ -155,7 +155,7 @@
         <div class="goal"><span>${I('star', '⭐')}</span><div>3 sao: <b>${l.targetWpm} WPM</b> & ≥96%</div></div>
       </div>
       ${l.id <= 3 ? `<div class="tip">${I('hand', '💡')} Đặt 4 ngón tay trái lên <b>A S D F</b>, 4 ngón phải lên <b>J K L ;</b> — hai phím F và J có gờ nổi để bạn sờ thấy. Nhìn màn hình, không nhìn bàn phím!</div>` : ''}
-      ${l.isBoss ? `<div class="tip warn">${I('keyboard', '⌨️')} Trận Boss gõ <b>tiếng Việt có dấu</b> — hãy <b>bật</b> Unikey/EVKey (Telex). Gõ sai thì bấm <kbd>Backspace</kbd> sửa.</div>`
+      ${l.vi ? `<div class="tip warn">${I('keyboard', '⌨️')} Trận Boss gõ <b>tiếng Việt có dấu</b> — hãy <b>bật</b> Unikey/EVKey (Telex). Gõ sai thì bấm <kbd>Backspace</kbd> sửa.</div>`
         : `<div class="tip warn">${I('keyboard', '⌨️')} Màn này gõ <b>tiếng Việt không dấu</b> để luyện vị trí phím — nhớ <b>tắt bộ gõ</b> (Unikey/EVKey → chế độ E).</div>`}
       <div class="modal-actions">
         <button class="btn btn-glass" id="mCancel">Để sau</button>
@@ -201,14 +201,16 @@
     $('#screen-game').appendChild($('#kbArea'));
     applyVisibility();
     $('#hudLvl').style.background = `color-mix(in srgb, ${w.color[0]} 40%, #fffdf7)`;
+    const sg = $('#screen-game'); sg.style.setProperty('--wc1', w.color[0]); sg.style.setProperty('--wc2', w.color[1]);
+    sg.classList.toggle('is-boss', !!l.isBoss);
     $('#hudTitle').textContent = l.title;
-    $('#hudSub').textContent = `Thế giới ${l.world} · ${(TT.games[l.game] || {}).name || l.game}`;
+    $('#hudSub').innerHTML = `Thế giới ${l.world} · ${(TT.games[l.game] || {}).name || l.game} · <b>3★ ${l.targetWpm} WPM</b>`;
     requestAnimationFrame(fitStage);
     TT.kb.target(null); TT.hands.target(null);
     TT.session.start(l, {
       canvas,
       onTarget(ch) { const info = TT.kb.target(viBase(ch)); TT.hands.target(info); },
-      onProgress(d, t) { $('#hudBar').style.width = Math.min(100, (d / Math.max(1, t)) * 100) + '%'; $('#hudProg').textContent = `${d}/${t}`; },
+      onProgress(d, t) { const pc = Math.min(100, (d / Math.max(1, t)) * 100); $('#hudBar').style.width = pc + '%'; $('#hudProg').innerHTML = `${d}/${t} <em>${Math.round(pc)}%</em>`; },
       onHearts(h, max) { $('#hudHearts').innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < h ? '' : 'lost'}">${I('heart', '❤')}</i>`).join(''); if (h < max) { const e = $('#hudHearts'); e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); } },
       onMiss() { const st = $('#stage'); st.classList.remove('miss'); void st.offsetWidth; st.classList.add('miss'); },
       onTick: hudTick,
