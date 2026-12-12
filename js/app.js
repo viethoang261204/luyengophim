@@ -334,43 +334,53 @@
     const t = $('#toast'); t.innerHTML = msg; t.classList.add('show');
     clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 3200);
   }
-  /* Vietnamese boss input: the hidden textarea lets Unikey/EVKey/Telex compose (ờ = o + w + f).
-   * Text is compared word by word: exact chars fire hits, chars whose base letter matches but
-   * whose accents are not finished yet are "pending", anything else is a miss (Backspace to fix). */
+  /* Vietnamese boss input: the hidden textarea lets Unikey/EVKey/Telex/Windows IME compose freely.
+   * Inside a word nothing is ever marked as an error (accents are still being typed); correct leading
+   * characters fire bolts as they appear. A word is judged only when Space is pressed: any tone-mark
+   * placement is accepted (hoà = hòa, thuý = thúy). A wrong word is marked red, errors are counted and
+   * the game moves on - the player never has to press Backspace (but may, to fix the current word). */
   const gi = $('#gameInput'), gTelex = $('#gameTelex');
-  const vi = { on: false, start: 0, composing: false, lastLen: 0, badCounted: false };
+  const vi = { on: false, start: 0, composing: false };
   function viBase(ch) {
     if (!ch || ch.length !== 1 || ch.charCodeAt(0) < 128) return ch;
     if (ch === 'đ') return 'd';
     if (ch === 'Đ') return 'D';
-    return ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
   }
+  const TONES = /[̣̀́̃̉]/g;
+  // canonical form of a word: letters with their vowel marks (â ơ ư ă) + the set of tone marks, wherever placed
+  function viKey(w) {
+    const d = (w || '').normalize('NFD');
+    return d.replace(TONES, '').normalize('NFC') + '|' + (d.match(TONES) || []).sort().join('');
+  }
+  TT.viSame = (a, b) => a === b || viKey(a) === viKey(b);
   function viGame() { const s = TT.session.active; return s && s.game && s.game.viText ? s : null; }
   function viBegin() {
     const s = viGame();
     vi.on = !!s;
     gTelex.hidden = true;
     if (!vi.on) { gi.blur(); return; }
-    vi.start = 0; vi.lastLen = 0; vi.badCounted = false; gi.value = '';
+    vi.start = 0; gi.value = '';
     gi.focus();
+    viHint();
     if (!(TT.save.settings.viTipShown > 2)) {
       TT.save.settings.viTipShown = (TT.save.settings.viTipShown || 0) + 1; TT.persist();
-      toast('🇻🇳 Trận Boss gõ <b>tiếng Việt có dấu</b> — bật Unikey/EVKey (Telex) nhé!');
+      toast('🇻🇳 Trận Boss gõ <b>tiếng Việt có dấu</b> — bật Unikey/EVKey (Telex hoặc VNI) nhé!');
     }
   }
   function viStop() { vi.on = false; gTelex.hidden = true; gi.value = ''; gi.blur(); }
   function viResync() {
     const s = viGame(); if (!s || !vi.on) return;
-    vi.start = s.game.viIdx(); vi.lastLen = 0; vi.badCounted = false; gi.value = ''; gi.focus(); viHint();
+    let a = s.game.viIdx(); const text = s.game.viText;
+    while (a > 0 && text[a - 1] !== ' ') a--; // restart the current word from its beginning
+    vi.start = a; gi.value = text.slice(a, s.game.viIdx()); gi.focus(); viHint();
   }
-  function viHint(bad) {
+  function viHint() {
     const s = viGame(); if (!s) return;
     const text = s.game.viText, idx = s.game.viIdx();
     if (idx >= text.length) { gTelex.hidden = true; return; }
-    if (bad) { gTelex.hidden = false; gTelex.className = 'game-telex bad'; gTelex.innerHTML = 'Sai rồi — bấm <kbd>Backspace</kbd> để xoá'; return; }
-    let a = idx; while (a > 0 && text[a - 1] !== ' ') a--;
-    let b = text.indexOf(' ', idx); if (b < 0) b = text.length;
-    const word = text.slice(a, b).replace(/[^\p{L}]/gu, '');
+    let b = text.indexOf(' ', vi.start); if (b < 0) b = text.length;
+    const word = text.slice(vi.start, b).replace(/[^\p{L}]/gu, '');
     gTelex.className = 'game-telex';
     if (word && /[^\x00-\x7f]/.test(word) && TT.practice) { gTelex.hidden = false; gTelex.innerHTML = `Gõ Telex:<code>${TT.practice.telex(word)}</code>`; }
     else gTelex.hidden = true;
@@ -379,51 +389,45 @@
     const s = viGame();
     if (!vi.on || !s || s.over || s.paused) return;
     if (!s.game.viReady()) { gi.value = ''; return; }
-    const text = s.game.viText;
+    const G = s.game, text = G.viText;
+    const fire = (upTo) => { let n = 0; while (G.viIdx() < upTo && G.viReady() && !s.over) { TT.session.key(text[G.viIdx()]); n++; } return n; };
     let v = gi.value.normalize('NFC');
-    const grew = v.length > vi.lastLen;
-    let bad = false, hitAny = false;
-    for (let guard = 0; guard < 400; guard++) {
+    let soft = false, hits = 0;
+    for (let guard = 0; guard < 400 && G.viReady(); guard++) {
       let end = text.indexOf(' ', vi.start); if (end < 0) end = text.length;
       const word = text.slice(vi.start, end);
       const sp = v.indexOf(' ');
       const part = sp < 0 ? v : v.slice(0, sp);
+      // correct leading characters fire bolts immediately (never moves backwards)
       let p = 0;
       while (p < part.length && p < word.length && part[p] === word[p]) p++;
-      while (s.game.viIdx() < vi.start + p && !s.over) { TT.session.key(text[s.game.viIdx()]); hitAny = true; }
-      for (let k = p; k < part.length; k++) {
-        if (k >= word.length || viBase(part[k]) !== viBase(word[k])) { bad = true; break; }
+      if (G.viIdx() < vi.start + p) hits += fire(vi.start + p);
+      if (sp < 0) {
+        if (end >= text.length && part && TT.viSame(part, word)) { hits += fire(end); break; } // last word: auto finish
+        for (let k = p; k < part.length; k++) if (k >= word.length || viBase(part[k]) !== viBase(word[k])) { soft = true; break; }
+        break;
       }
-      if (bad) break;
-      if (sp < 0) break;
-      // a space was typed
-      if (p === word.length && part.length === word.length && end < text.length) {
-        TT.session.key(' '); hitAny = true;
-        vi.start = end + 1;
-        v = v.slice(sp + 1);
-        gi.value = v; // word boundary: safe for the IME to reset here
-        continue;
+      // Space pressed -> judge the word
+      if (!part) { v = v.slice(1); continue; } // stray leading space: ignore
+      const next = Math.min(text.length, end + 1);
+      if (TT.viSame(part, word)) hits += fire(next);
+      else {
+        let errs = 0;
+        for (let k = 0; k < Math.max(part.length, word.length); k++) if (part[k] !== word[k]) errs++;
+        G.viSkip(next, Math.min(errs, word.length + 1));
       }
-      bad = true; break;
+      vi.start = next;
+      v = v.slice(sp + 1);
+      gi.value = v; // word boundary: safe for the IME
     }
-    if (bad && !vi.composing) {
-      if (grew && !vi.badCounted) {
-        const idx = s.game.viIdx();
-        TT.session.key(text[idx] === '~' ? '`' : '~'); // register one miss (a char that can't be expected)
-        vi.badCounted = true;
-      }
-      TT.kb.target(null); TT.kb.keys.Backspace && TT.kb.keys.Backspace.classList.add('target');
-      TT.hands.target({ finger: 'R0', shift: false });
-    } else if (!bad) {
-      if (vi.badCounted) { vi.badCounted = false; const n = s.game.viIdx(); const info = TT.kb.target(viBase(text[n])); TT.hands.target(info); }
-      if (grew && !hitAny) TT.audio.play('key'); // accent keystroke still in progress
-    }
-    vi.lastLen = gi.value.normalize('NFC').length;
-    viHint(bad && !vi.composing);
+    G.viSoft(soft);
+    if (!hits && !soft && gi.value) TT.audio.play('key'); // accent keystroke in progress
+    const n = G.viIdx();
+    if (n < text.length) { const info = TT.kb.target(viBase(text[n])); TT.hands.target(info); }
+    viHint();
   }
   gi.addEventListener('input', viSync);
-  gi.addEventListener('compositionstart', () => { vi.composing = true; });
-  gi.addEventListener('compositionend', () => { vi.composing = false; viSync(); });
+  gi.addEventListener('compositionend', viSync);
   gi.addEventListener('paste', (e) => e.preventDefault());
   gi.addEventListener('blur', () => { if (vi.on && current === 'game' && !modal.classList.contains('open')) setTimeout(() => vi.on && !modal.classList.contains('open') && gi.focus(), 0); });
   $('#stage').addEventListener('mousedown', () => { if (vi.on) setTimeout(() => gi.focus(), 0); });

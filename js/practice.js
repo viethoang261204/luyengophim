@@ -198,7 +198,7 @@
     }
     ta.value = v;
     // last word: auto finish when exact
-    if (run.idx === run.words.length - 1 && v === run.words[run.idx]) { commit(v, false); return; }
+    if (run.idx === run.words.length - 1 && v && (v === run.words[run.idx] || (TT.viSame && TT.viSame(v, run.words[run.idx])))) { commit(v, false); return; }
     const w = run.words[run.idx] || '';
     if (lastKey) {
       let ok = true;
@@ -212,6 +212,7 @@
 
   function commit(word, withSpace) {
     const target = run.words[run.idx];
+    if (TT.viSame && word !== target && TT.viSame(word, target)) word = target; // hoà = hòa, thuý = thúy
     let match = 0, wrong = 0;
     for (let k = 0; k < Math.max(word.length, target.length); k++) {
       if (word[k] === target[k]) match++; else wrong++;

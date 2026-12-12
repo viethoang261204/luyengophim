@@ -99,7 +99,7 @@
         target = Math.min(target, maxS);
         scroll += (target - scroll) * Math.min(1, dt * 10);
       },
-      draw: function (g, idx, errT, wrongCh, t) {
+      draw: function (g, idx, errT, wrongCh, t, wrongAt, soft) {
         if (!lines) layout(g);
         theme.bg(g, box, t);
         g.save();
@@ -120,10 +120,14 @@
             var ch = text[i];
             var cx = x0 + (i - ln.s) * cw;
             if (i < idx) {
-              if (ch !== ' ') { g.fillStyle = theme.typed; g.fillText(ch, cx, cy); }
+              if (wrongAt && wrongAt[i]) {
+                g.fillStyle = theme.err;
+                if (ch !== ' ') g.fillText(ch, cx, cy);
+                g.fillRect(cx, cy + FS * 0.62, cw - 1, 2);
+              } else if (ch !== ' ') { g.fillStyle = theme.typed; g.fillText(ch, cx, cy); }
             } else if (i === idx) {
-              var err = errT > 0;
-              var sh = err ? Math.sin(t * 80) * 6 * Math.min(1, errT / 0.3) : 0;
+              var err = errT > 0 || !!soft;
+              var sh = errT > 0 ? Math.sin(t * 80) * 6 * Math.min(1, errT / 0.3) : 0;
               var pulse = 0.75 + 0.25 * Math.sin(t * 8);
               g.save();
               g.shadowColor = err ? theme.err : theme.cur;
@@ -148,7 +152,7 @@
                 g.fillRect(cx - 3 + sh, cy + LH * 0.42 + 2, cw + 6, 3);
               }
               // wrongly typed character floats above the cursor
-              if (err && wrongCh) {
+              if (errT > 0 && wrongCh) {
                 g.save();
                 g.globalAlpha = Math.min(1, errT / 0.2);
                 g.font = api.mono(16, 800);
@@ -418,7 +422,7 @@
       var panel = makePanel(api, text, PANEL, PARCHMENT);
 
       var t = 0, phase = 'intro', introT = 0, landed = false, dieT = 0, completed = false;
-      var idx = 0, errT = 0, wrongCh = '';
+      var idx = 0, errT = 0, wrongCh = '', wrongAt = {}, softErr = false;
       var hp = total, hpVis = total, hpTrail = total;
       var charge = 0, chargeKick = 0, attack = null, proj = null;
       var bolts = [], pops = [], amb = [], stars = [], debris = [];
@@ -1083,6 +1087,20 @@
         viText: (api.level && api.level.vi) ? text : null,
         viIdx: function () { return idx; },
         viReady: function () { return phase === 'fight'; },
+        // Vietnamese mode: the current word is shown as "not finished yet" (no error counted)
+        viSoft: function (on) { softErr = !!on; },
+        // Vietnamese mode: a wrong word was committed with Space -> mark it red, count the errors, move on
+        viSkip: function (to, errs) {
+          if (phase !== 'fight') return;
+          to = Math.min(total, to);
+          for (var k = idx; k < to; k++) wrongAt[k] = true;
+          for (var e = 0; e < Math.max(1, errs); e++) api.miss();
+          errT = 0.3; wrongCh = '';
+          idx = to; softErr = false;
+          api.progress(idx, total);
+          if (idx >= total) { phase = 'final'; api.setTarget(null); if (attack) { attack = null; proj = null; } }
+          else api.setTarget(text[idx]);
+        },
         onKey: function (ch) {
           if (phase !== 'fight') return;
           var need = text[idx];
@@ -1232,7 +1250,7 @@
           drawBars(g);
           drawIntroBanner(g);
           drawVictory(g);
-          panel.draw(g, idx, errT, wrongCh, t);
+          panel.draw(g, idx, errT, wrongCh, t, wrongAt, softErr);
           if (phase === 'intro') {
             g.fillStyle = 'rgba(30,16,6,0.35)';
             g.fillRect(PANEL.x, PANEL.y, PANEL.w, PANEL.h);
