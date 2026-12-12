@@ -2,6 +2,7 @@
  * Sunset fair. Balloons carrying words float up; a kid with a toy dart
  * blaster fires a dart on every correct key and pops a balloon when its
  * word is complete. Balloons that escape off the top cost a heart.
+ * Pixel-art sprites: AntumDeluge (CC-BY 3.0), Sunny Land (CC0), DCSS (CC0) & Kenney (CC0) — see assets/balloon/CREDITS.md
  */
 (function () {
   'use strict';
@@ -26,7 +27,6 @@
   function hash(n) { var x = Math.sin(n * 91.7 + 47.3) * 43758.5453; return x - Math.floor(x); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
-  function ellipse(g, x, y, rx, ry, rot) { g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); }
   function rrect(g, x, y, w, h, r) {
     g.beginPath();
     g.moveTo(x + r, y);
@@ -41,6 +41,112 @@
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
     return a + d * t;
+  }
+
+  // ---------- Pixel-art sprite loader & file://-safe flash tint ----------
+  var SPRITE_BASE = 'assets/balloon/';
+  var SPRITES = {};
+  function preloadSprite(key) {
+    if (SPRITES[key]) return SPRITES[key];
+    var rec = { img: new Image(), ready: false, failed: false };
+    rec.img.onload = function () { rec.ready = true; };
+    rec.img.onerror = function () { rec.failed = true; };
+    rec.img.src = SPRITE_BASE + key + '.png';
+    SPRITES[key] = rec;
+    return rec;
+  }
+
+  var ASSET_KEYS = [
+    'bg_sky', 'ground', 'tent_red', 'tent_blue', 'tent_amber',
+    'ferris_base', 'ferris_gondola', 'fair_props',
+    'crate', 'kid', 'blaster', 'muzzle', 'balloons', 'dart', 'pop_burst'
+  ];
+  for (var ai = 0; ai < ASSET_KEYS.length; ai++) preloadSprite(ASSET_KEYS[ai]);
+
+  var tintCanvas = null, tintCtx = null;
+  function getTintBuffer(w, h) {
+    if (!tintCanvas && typeof document !== 'undefined') {
+      tintCanvas = document.createElement('canvas');
+      tintCtx = tintCanvas.getContext('2d');
+    }
+    if (!tintCanvas || !tintCtx) return null;
+    if (tintCanvas.width !== w || tintCanvas.height !== h) {
+      tintCanvas.width = w;
+      tintCanvas.height = h;
+    }
+    return tintCtx;
+  }
+
+  // Dedicated 112x112 pixel-art buffer for crisp 3x rotating Ferris wheel spokes & rim
+  var wheelCanvas = null, wheelCtx = null;
+  function getWheelBuffer() {
+    if (!wheelCanvas && typeof document !== 'undefined') {
+      wheelCanvas = document.createElement('canvas');
+      wheelCanvas.width = 112;
+      wheelCanvas.height = 112;
+      wheelCtx = wheelCanvas.getContext('2d');
+    }
+    return wheelCtx;
+  }
+
+  function plotLine(ctx, x0, y0, x1, y1, col) {
+    x0 = Math.round(x0); y0 = Math.round(y0);
+    x1 = Math.round(x1); y1 = Math.round(y1);
+    var dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    var dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    var err = dx + dy;
+    ctx.fillStyle = col;
+    while (true) {
+      ctx.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      var e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+
+  function plotCircle(ctx, cx, cy, r, col, thick) {
+    ctx.fillStyle = col;
+    var steps = Math.max(48, Math.round(r * 7));
+    for (var i = 0; i < steps; i++) {
+      var a = (i / steps) * Math.PI * 2;
+      var px = Math.round(cx + Math.cos(a) * r);
+      var py = Math.round(cy + Math.sin(a) * r);
+      ctx.fillRect(px, py, thick ? 2 : 1, thick ? 2 : 1);
+    }
+  }
+
+  function drawFrame(g, key, frameIdx, fw, fh, dx, dy, dw, dh, flashCol) {
+    var rec = SPRITES[key];
+    if (!rec || !rec.ready || !rec.img.naturalWidth) return false;
+    var sx = frameIdx * fw;
+    if (sx + fw > rec.img.naturalWidth) sx = 0;
+    g.imageSmoothingEnabled = false;
+    if (flashCol) {
+      var tc = getTintBuffer(fw, fh);
+      if (tc) {
+        tc.imageSmoothingEnabled = false;
+        tc.globalCompositeOperation = 'source-over';
+        tc.clearRect(0, 0, fw, fh);
+        tc.drawImage(rec.img, sx, 0, fw, fh, 0, 0, fw, fh);
+        tc.globalCompositeOperation = 'source-atop';
+        tc.fillStyle = flashCol;
+        tc.fillRect(0, 0, fw, fh);
+        tc.globalCompositeOperation = 'source-over';
+        g.drawImage(tintCanvas, 0, 0, fw, fh, Math.round(dx), Math.round(dy), dw, dh);
+        return true;
+      }
+    }
+    g.drawImage(rec.img, sx, 0, fw, fh, Math.round(dx), Math.round(dy), dw, dh);
+    return true;
+  }
+
+  function drawWhole(g, key, dx, dy, scale) {
+    var rec = SPRITES[key];
+    if (!rec || !rec.ready || !rec.img.naturalWidth) return false;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(rec.img, Math.round(dx), Math.round(dy), rec.img.naturalWidth * scale, rec.img.naturalHeight * scale);
+    return true;
   }
 
   TT.registerGame({
@@ -63,7 +169,7 @@
 
       // ---------- state ----------
       var toSpawn = GOAL, pending = [];
-      var balloons = [], darts = [], confetti = [], strings = [], shreds = [];
+      var balloons = [], darts = [], confetti = [], strings = [], shreds = [], bursts = [];
       var cleared = 0, locked = null, lastTarget;
       var spawnTimer = gentle ? 0.8 : 0.5;
       var finished = false, finishT = 0;
@@ -71,7 +177,14 @@
       var kid = { aim: -Math.PI / 2, recoil: 0, sad: 0, cheer: 0, blink: 2, mouth: 0 };
 
       var stars = [];
-      for (var i = 0; i < 40; i++) stars.push({ x: hash(i) * W, y: hash(i + 100) * 170, r: 0.6 + hash(i + 200) * 1.4, p: hash(i + 300) * 6 });
+      for (var i = 0; i < 36; i++) {
+        stars.push({
+          x: Math.round(hash(i) * (W / 3)) * 3,
+          y: Math.round((8 + hash(i + 100) * 140) / 3) * 3,
+          big: hash(i + 200) > 0.72,
+          p: hash(i + 300) * 6
+        });
+      }
 
       var skyGrad = null, groundGrad = null, gradCtx = null;
 
@@ -112,11 +225,13 @@
         var token = pending.length ? pending.shift() : (toSpawn--, api.nextToken());
         var lenF = 1 + 0.05 * Math.max(0, token.length - 1);
         var x = pickX();
+        var colIdx = (Math.random() * PALETTE.length) | 0;
         balloons.push({
           token: token, typed: 0,
           x0: x, x: x, y: H + 60,
           vy: (baseRise / lenF) * api.rand(0.9, 1.1),
-          col: PALETTE[(Math.random() * PALETTE.length) | 0],
+          colIdx: colIdx,
+          col: PALETTE[colIdx],
           swayA: api.rand(10, 22), swayF: api.rand(0.6, 1.1), ph: Math.random() * 6,
           state: 'float', st: 0, wob: 0, alpha: 1, tilt: 0
         });
@@ -152,6 +267,8 @@
         api.fx.burst(b.x, b.y, b.col[1], 16);
         api.fx.shake(3);
         api.fx.text(b.x, b.y - 50, '+' + b.token.length * 10, '#fde047');
+        if (bursts.length > 12) bursts.shift();
+        bursts.push({ x: b.x, y: b.y, t: 0 });
         for (var i = 0; i < 26 && confetti.length < 320; i++) {
           var a = Math.random() * Math.PI * 2, s = api.rand(120, 380);
           confetti.push({
@@ -235,7 +352,7 @@
           b.wob = Math.max(0, b.wob - dt * 3);
           var sway = Math.sin(time * b.swayF + b.ph);
           b.x = b.x0 + sway * b.swayA;
-          b.tilt = Math.cos(time * b.swayF + b.ph) * 0.09;
+          b.tilt = Math.cos(time * b.swayF + b.ph) * 0.08;
           if (b.state === 'float') {
             b.y -= b.vy * dt;
             if (b.y < ESCAPE_Y) escape(b);
@@ -289,7 +406,11 @@
         kid.blink -= dt;
         if (kid.blink < -0.12) kid.blink = api.rand(2, 4.5);
 
-        // particles
+        // particles & pop bursts
+        for (i = bursts.length - 1; i >= 0; i--) {
+          bursts[i].t += dt;
+          if (bursts[i].t > 0.36) bursts.splice(i, 1);
+        }
         for (i = confetti.length - 1; i >= 0; i--) {
           var c = confetti[i];
           c.t += dt;
@@ -334,223 +455,215 @@
         refreshTarget();
       }
 
-      // ---------- drawing: scene ----------
+      // ---------- drawing: pixel-art sunset fair scene ----------
       function ensureGrads(g) {
         if (gradCtx === g && skyGrad) return;
         gradCtx = g;
         skyGrad = g.createLinearGradient(0, 0, 0, HORIZON);
-        skyGrad.addColorStop(0, '#1e1b4b');
-        skyGrad.addColorStop(0.3, '#5b21b6');
-        skyGrad.addColorStop(0.6, '#db2777');
-        skyGrad.addColorStop(0.85, '#fb923c');
-        skyGrad.addColorStop(1, '#fde68a');
+        skyGrad.addColorStop(0, '#18123c');
+        skyGrad.addColorStop(0.45, '#7e226e');
+        skyGrad.addColorStop(0.85, '#f0784c');
+        skyGrad.addColorStop(1, '#ffd980');
         groundGrad = g.createLinearGradient(0, HORIZON, 0, H);
         groundGrad.addColorStop(0, '#5b2a5e');
         groundGrad.addColorStop(1, '#1e0f2e');
       }
 
       function drawSky(g) {
-        g.fillStyle = skyGrad;
-        g.fillRect(0, 0, W, HORIZON + 2);
+        if (!drawWhole(g, 'bg_sky', 0, 0, 3)) {
+          g.fillStyle = skyGrad;
+          g.fillRect(0, 0, W, HORIZON + 8);
+        }
+        // Twinkling 3x3 pixel stars in the twilight sky
         for (var i = 0; i < stars.length; i++) {
           var s = stars[i];
-          var a = (0.35 + 0.65 * Math.abs(Math.sin(time * 1.3 + s.p))) * (1 - s.y / 200);
-          g.fillStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
-          g.fillRect(s.x, s.y, s.r, s.r);
+          var tw = Math.sin(time * 2.1 + s.p);
+          if (tw < -0.35) continue;
+          var a = (0.45 + 0.55 * tw) * (1 - s.y / 190);
+          g.fillStyle = 'rgba(255,248,220,' + a.toFixed(3) + ')';
+          g.fillRect(s.x, s.y, 3, 3);
+          if (s.big && tw > 0.45) {
+            g.fillStyle = 'rgba(255,235,170,' + (a * 0.55).toFixed(3) + ')';
+            g.fillRect(s.x - 3, s.y, 3, 3);
+            g.fillRect(s.x + 3, s.y, 3, 3);
+            g.fillRect(s.x, s.y - 3, 3, 3);
+            g.fillRect(s.x, s.y + 3, 3, 3);
+          }
         }
-        // setting sun
-        var sx = 300, sy = HORIZON - 10;
-        var gl = g.createRadialGradient(sx, sy, 30, sx, sy, 230);
-        gl.addColorStop(0, 'rgba(255,214,120,0.7)');
-        gl.addColorStop(1, 'rgba(255,214,120,0)');
-        g.fillStyle = gl;
-        g.fillRect(sx - 230, sy - 230, 460, 240);
-        var sg = g.createLinearGradient(0, sy - 90, 0, sy);
-        sg.addColorStop(0, '#fff3bf'); sg.addColorStop(1, '#ff8a3d');
-        g.fillStyle = sg;
-        g.beginPath(); g.arc(sx, sy, 90, Math.PI, Math.PI * 2); g.fill();
-        g.fillStyle = 'rgba(219,39,119,0.55)';
-        for (var k = 0; k < 4; k++) g.fillRect(sx - 92, sy - 34 + k * 9, 184, 2 + k);
-        // far hills
-        g.fillStyle = 'rgba(76,29,149,0.55)';
-        g.beginPath(); g.moveTo(0, HORIZON + 2);
-        for (var x = 0; x <= W; x += 24) g.lineTo(x, HORIZON - 24 - Math.sin(x * 0.009 + 1) * 16 - Math.sin(x * 0.023) * 8);
-        g.lineTo(W, HORIZON + 2); g.closePath(); g.fill();
       }
 
       function drawFerris(g) {
-        var cx = 770, cy = 250, R = 150;
-        var col = 'rgba(46,16,80,0.92)';
-        g.strokeStyle = col; g.lineCap = 'round';
-        // legs
-        g.lineWidth = 8;
-        g.beginPath();
-        g.moveTo(cx, cy); g.lineTo(cx - 80, HORIZON + 4);
-        g.moveTo(cx, cy); g.lineTo(cx + 80, HORIZON + 4);
-        g.stroke();
+        var cx = 770, cy = 248;
+        var R = 48; // pixel-art wheel radius (48 * 3 = 144 screen px)
         var rot = time * 0.12;
-        // spokes
-        g.lineWidth = 2;
-        g.beginPath();
-        for (var i = 0; i < 16; i++) {
-          var a = rot + i * Math.PI / 8;
-          g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+
+        // 1. Render rotating spokes, double rim, and twinkling lights onto crisp 112x112 pixel buffer
+        var wc = getWheelBuffer();
+        if (wc) {
+          wc.clearRect(0, 0, 112, 112);
+          var wcx = 56, wcy = 56;
+          for (var i = 0; i < 12; i++) {
+            var a = rot + i * Math.PI / 6;
+            plotLine(wc, wcx, wcy, wcx + Math.cos(a) * R, wcy + Math.sin(a) * R, '#2a1044');
+          }
+          plotCircle(wc, wcx, wcy, R * 0.62, '#3a185a', false);
+          plotCircle(wc, wcx, wcy, R, '#240c3c', true);
+          plotCircle(wc, wcx, wcy, R - 1, '#582476', false);
+          // Twinkling warm golden rim bulbs
+          for (i = 0; i < 24; i++) {
+            var a2 = rot + i * Math.PI / 12;
+            var on = (Math.floor(time * 4) + i) % 3 !== 0;
+            var bx = Math.round(wcx + Math.cos(a2) * R);
+            var by = Math.round(wcy + Math.sin(a2) * R);
+            wc.fillStyle = on ? '#ffec99' : '#6b3a80';
+            wc.fillRect(bx, by, 1, 1);
+          }
+          g.imageSmoothingEnabled = false;
+          g.drawImage(wheelCanvas, cx - 168, cy - 168, 336, 336);
         }
-        g.stroke();
-        g.lineWidth = 5;
-        g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
-        g.lineWidth = 3;
-        g.beginPath(); g.arc(cx, cy, R * 0.62, 0, Math.PI * 2); g.stroke();
-        g.fillStyle = col;
-        g.beginPath(); g.arc(cx, cy, 12, 0, Math.PI * 2); g.fill();
-        // rim lights
-        for (i = 0; i < 32; i++) {
-          var a2 = rot + i * Math.PI / 16;
-          var on = (Math.floor(time * 4) + i) % 3 !== 0;
-          g.fillStyle = on ? 'rgba(255,236,153,0.95)' : 'rgba(255,236,153,0.25)';
-          g.beginPath(); g.arc(cx + Math.cos(a2) * R, cy + Math.sin(a2) * R, 2.4, 0, Math.PI * 2); g.fill();
-        }
-        // gondolas
-        for (i = 0; i < 8; i++) {
-          var a3 = rot + i * Math.PI / 4;
-          var gx = cx + Math.cos(a3) * R, gy = cy + Math.sin(a3) * R;
-          var swing = Math.sin(time * 1.5 + i) * 0.08;
+
+        // 2. Ferris wheel A-frame tower base (56x70 at 3x = 168x210, hub sits at y=8*3=24)
+        drawWhole(g, 'ferris_base', cx - 84, cy - 24, 3);
+
+        // 3. Hanging pixel-art gondolas (12x12 at 3x = 36x36)
+        var screenR = R * 3;
+        for (var k = 0; k < 8; k++) {
+          var a3 = rot + k * Math.PI / 4;
+          var gx = Math.round(cx + Math.cos(a3) * screenR);
+          var gy = Math.round(cy + Math.sin(a3) * screenR);
+          var sw = Math.sin(time * 1.5 + k) * 0.08;
           g.save();
-          g.translate(gx, gy); g.rotate(swing);
-          g.strokeStyle = col; g.lineWidth = 2;
-          g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 8); g.stroke();
-          g.fillStyle = col;
-          rrect(g, -11, 8, 22, 16, 5); g.fill();
-          g.fillStyle = 'rgba(255,214,120,0.8)';
-          g.fillRect(-7, 12, 5, 5); g.fillRect(2, 12, 5, 5);
+          g.translate(gx, gy);
+          g.rotate(sw);
+          drawWhole(g, 'ferris_gondola', -18, -3, 3);
           g.restore();
         }
       }
 
-      function drawTent(g, x, w, h, c1, c2, seed) {
-        var base = HORIZON + 6;
-        var wallH = h * 0.45, roofH = h * 0.55;
-        var top = base - wallH;
-        // walls (striped)
-        g.save();
-        g.beginPath(); g.rect(x - w / 2, top, w, wallH); g.clip();
-        var sw = w / 10;
-        for (var i = 0; i < 10; i++) {
-          g.fillStyle = i % 2 ? c1 : c2;
-          g.fillRect(x - w / 2 + i * sw, top, sw + 0.5, wallH);
+      function drawTentsAndProps(g) {
+        var flagFrame = Math.floor(time * 3) % 2;
+        // Back props & tents along the fairground horizon
+        // Amber center-left tent (46x40 at 3x = 138x120)
+        drawFrame(g, 'tent_amber', flagFrame, 46, 40, 385 - 69, HORIZON - 114, 138, 120, null);
+        // Red left main tent (66x56 at 3x = 198x168)
+        drawFrame(g, 'tent_red', flagFrame, 66, 56, 136 - 99, HORIZON - 162, 198, 168, null);
+        // Blue right tent (56x48 at 3x = 168x144)
+        drawFrame(g, 'tent_blue', flagFrame, 56, 48, 608 - 84, HORIZON - 138, 168, 144, null);
+
+        // Fairground props: twilight bushes, archery target, lamp posts (20x28 at 3x = 60x84)
+        drawFrame(g, 'fair_props', 2, 20, 28, 12,  HORIZON - 78, 60, 84, null);
+        drawFrame(g, 'fair_props', 1, 20, 28, 250, HORIZON - 78, 60, 84, null);
+        drawFrame(g, 'fair_props', 0, 20, 28, 468, HORIZON - 78, 60, 84, null);
+        drawFrame(g, 'fair_props', 2, 20, 28, 706, HORIZON - 78, 60, 84, null);
+        drawFrame(g, 'fair_props', 0, 20, 28, 886, HORIZON - 78, 60, 84, null);
+
+        // Warm pixel lantern glow halos on the two lamp posts
+        var lamps = [498, 916];
+        for (var i = 0; i < lamps.length; i++) {
+          var pulse = 0.2 + 0.06 * Math.sin(time * 3.5 + i * 2);
+          g.fillStyle = 'rgba(255,224,120,' + pulse.toFixed(3) + ')';
+          g.fillRect(lamps[i] - 12, HORIZON - 78, 24, 24);
+          g.fillStyle = 'rgba(255,244,180,0.45)';
+          g.fillRect(lamps[i] - 6, HORIZON - 72, 12, 12);
         }
-        g.fillStyle = 'rgba(30,10,40,0.25)';
-        g.fillRect(x - w / 2, top, w, wallH);
-        g.restore();
-        // entrance
-        g.fillStyle = '#2a0f35';
-        g.beginPath(); g.moveTo(x - 20, base); g.lineTo(x, top + 8); g.lineTo(x + 20, base); g.closePath(); g.fill();
-        g.fillStyle = 'rgba(255,200,100,0.35)';
-        g.beginPath(); g.moveTo(x - 12, base); g.lineTo(x, top + 22); g.lineTo(x + 12, base); g.closePath(); g.fill();
-        // roof
-        g.save();
-        g.beginPath();
-        g.moveTo(x - w / 2 - 12, top); g.lineTo(x, top - roofH); g.lineTo(x + w / 2 + 12, top); g.closePath();
-        g.clip();
-        for (i = -6; i < 6; i++) {
-          g.fillStyle = (i + 6) % 2 ? c1 : c2;
-          g.beginPath();
-          g.moveTo(x, top - roofH);
-          g.lineTo(x + i * (w / 10) * 1.25, top + 2);
-          g.lineTo(x + (i + 1) * (w / 10) * 1.25, top + 2);
-          g.closePath(); g.fill();
-        }
-        g.restore();
-        // scallop trim
-        var n = 9, sx = (w + 24) / n;
-        for (i = 0; i < n; i++) {
-          g.fillStyle = i % 2 ? c1 : c2;
-          g.beginPath(); g.arc(x - w / 2 - 12 + sx * (i + 0.5), top, sx / 2, 0, Math.PI); g.fill();
-        }
-        // pole + flag
-        var px = x, py = top - roofH;
-        g.strokeStyle = '#3b1f4a'; g.lineWidth = 3;
-        g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - 26); g.stroke();
-        var wave = Math.sin(time * 5 + seed) * 4;
-        g.fillStyle = c1;
-        g.beginPath();
-        g.moveTo(px, py - 26);
-        g.quadraticCurveTo(px + 12, py - 30 + wave, px + 24, py - 22 + wave);
-        g.lineTo(px, py - 14);
-        g.closePath(); g.fill();
       }
 
       function drawLights(g) {
-        // string of bulbs between tents
-        var pts = [[40, 360], [210, 340], [380, 352], [560, 330], [700, 345], [940, 336]];
-        g.strokeStyle = 'rgba(30,10,40,0.8)'; g.lineWidth = 1.5;
-        g.beginPath();
+        // Pixel-stepped string lights draped between tents
+        var pts = [[36, 354], [216, 336], [386, 348], [566, 330], [706, 342], [942, 336]];
+        var k = 0;
         for (var i = 0; i < pts.length - 1; i++) {
           var a = pts[i], b = pts[i + 1];
-          var mx = (a[0] + b[0]) / 2, my = Math.max(a[1], b[1]) + 30;
-          g.moveTo(a[0], a[1]); g.quadraticCurveTo(mx, my, b[0], b[1]);
-        }
-        g.stroke();
-        var k = 0;
-        for (i = 0; i < pts.length - 1; i++) {
-          a = pts[i]; b = pts[i + 1];
-          mx = (a[0] + b[0]) / 2; my = Math.max(a[1], b[1]) + 30;
-          for (var t = 0.1; t < 1; t += 0.16) {
+          var mx = (a[0] + b[0]) / 2, my = Math.max(a[1], b[1]) + 28;
+          // Stepped pixel cord
+          g.fillStyle = '#240c38';
+          for (var s = 0; s <= 24; s++) {
+            var tt = s / 24, uu = 1 - tt;
+            var wx = Math.round((uu * uu * a[0] + 2 * uu * tt * mx + tt * tt * b[0]) / 3) * 3;
+            var wy = Math.round((uu * uu * a[1] + 2 * uu * tt * my + tt * tt * b[1]) / 3) * 3;
+            g.fillRect(wx, wy, 3, 3);
+          }
+          // Glowing pixel bulbs
+          for (var t = 0.12; t < 0.95; t += 0.18) {
             var u = 1 - t;
-            var x = u * u * a[0] + 2 * u * t * mx + t * t * b[0];
-            var y = u * u * a[1] + 2 * u * t * my + t * t * b[1];
+            var x = Math.round((u * u * a[0] + 2 * u * t * mx + t * t * b[0]) / 3) * 3;
+            var y = Math.round((u * u * a[1] + 2 * u * t * my + t * t * b[1]) / 3) * 3 + 3;
             var on = Math.sin(time * 3 + k * 1.7) > -0.3;
             var c = CONFETTI[k % 7];
             if (on) {
-              g.globalAlpha = 0.35; g.fillStyle = c;
-              g.beginPath(); g.arc(x, y + 4, 7, 0, Math.PI * 2); g.fill();
+              g.globalAlpha = 0.32; g.fillStyle = c;
+              g.fillRect(x - 3, y - 3, 12, 12);
               g.globalAlpha = 1;
             }
-            g.fillStyle = on ? c : 'rgba(80,60,90,0.9)';
-            g.beginPath(); g.arc(x, y + 4, 3, 0, Math.PI * 2); g.fill();
+            g.fillStyle = on ? c : '#462c58';
+            g.fillRect(x, y, 6, 6);
+            if (on) {
+              g.fillStyle = '#ffffff';
+              g.fillRect(x, y, 3, 3);
+            }
             k++;
           }
         }
       }
 
       function drawBunting(g, y0, sag, seed) {
-        var x0 = -20, x1 = W + 20;
-        g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5;
-        g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(W / 2, y0 + sag * 2, x1, y0); g.stroke();
+        // Pixel-stepped carnival pennant bunting across the top
+        var x0 = -12, x1 = W + 12;
+        g.fillStyle = 'rgba(255,244,220,0.85)';
+        for (var sx = 0; sx <= 96; sx++) {
+          var st = sx / 96, su = 1 - st;
+          var cx = Math.round((su * su * x0 + 2 * su * st * (W / 2) + st * st * x1) / 3) * 3;
+          var cy = Math.round((su * su * y0 + 2 * su * st * (y0 + sag * 2) + st * st * y0) / 3) * 3;
+          g.fillRect(cx, cy, 3, 3);
+        }
         var n = 22;
         for (var i = 0; i < n; i++) {
           var t = (i + 0.5) / n, u = 1 - t;
-          var x = u * u * x0 + 2 * u * t * (W / 2) + t * t * x1;
-          var y = u * u * y0 + 2 * u * t * (y0 + sag * 2) + t * t * y0;
-          var sw = Math.sin(time * 2.2 + i * 0.7 + seed) * 0.12;
-          g.save();
-          g.translate(x, y); g.rotate(sw);
-          g.fillStyle = CONFETTI[(i + seed) % 7];
-          g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.lineTo(0, 26); g.closePath(); g.fill();
-          g.fillStyle = 'rgba(255,255,255,0.25)';
-          g.beginPath(); g.moveTo(-14, 0); g.lineTo(0, 0); g.lineTo(0, 26); g.closePath(); g.fill();
-          g.restore();
+          var x = Math.round((u * u * x0 + 2 * u * t * (W / 2) + t * t * x1) / 3) * 3;
+          var y = Math.round((u * u * y0 + 2 * u * t * (y0 + sag * 2) + t * t * y0) / 3) * 3 + 3;
+          var sw = Math.round(Math.sin(time * 2.4 + i * 0.7 + seed) * 2) * 3;
+          var col = CONFETTI[(i + seed) % 7];
+          // Crisp 3px-stepped pixel triangle pennant (5 rows tall = 15px)
+          for (var row = 0; row < 6; row++) {
+            var hw = (5 - row) * 3;
+            var rx = x + Math.round((sw * row) / 6);
+            g.fillStyle = '#1d0b2b';
+            g.fillRect(rx - hw - 3, y + row * 3, hw * 2 + 9, 3);
+            g.fillStyle = col;
+            g.fillRect(rx - hw, y + row * 3, hw * 2 + 3, 3);
+          }
         }
       }
 
       function drawGround(g) {
+        var rec = SPRITES.ground;
+        if (rec && rec.ready && rec.img.naturalWidth) {
+          g.imageSmoothingEnabled = false;
+          var tw = rec.img.naturalWidth * 3;  // 192
+          var th = rec.img.naturalHeight * 3; // 114
+          for (var x = 0; x < W; x += tw) {
+            g.drawImage(rec.img, x, HORIZON - 12, tw, th);
+          }
+          // Fill any bottom pixel strip neatly
+          g.fillStyle = '#1c0d2c';
+          g.fillRect(0, HORIZON - 12 + th, W, H);
+          return;
+        }
         g.fillStyle = groundGrad;
         g.fillRect(0, HORIZON, W, H - HORIZON);
-        // grass tufts silhouette
-        g.fillStyle = '#2a1238';
-        g.beginPath();
-        g.moveTo(0, H);
-        for (var x = 0; x <= W; x += 16) g.lineTo(x, H - 18 - hash(x) * 10 - (x % 32 ? 0 : 6));
-        g.lineTo(W, H); g.closePath(); g.fill();
       }
 
-      // ---------- drawing: balloons ----------
+      // ---------- drawing: pixel-art balloons ----------
       function drawString(g, x, y, len, bend) {
-        g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.4;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.bezierCurveTo(x + bend, y + len * 0.33, x - bend, y + len * 0.66, x + bend * 0.5, y + len);
-        g.stroke();
+        // Stepped 3px pixel string swaying cleanly below the balloon knot
+        g.fillStyle = 'rgba(255,244,235,0.8)';
+        var steps = 16;
+        for (var i = 0; i <= steps; i++) {
+          var t = i / steps, u = 1 - t;
+          var px = u * u * u * x + 3 * u * u * t * (x + bend) + 3 * u * t * t * (x - bend) + t * t * t * (x + bend * 0.5);
+          var py = y + t * len;
+          g.fillRect(Math.round(px / 2) * 2, Math.round(py / 2) * 2, 2, 4);
+        }
       }
 
       function drawBalloon(g, b) {
@@ -559,31 +672,20 @@
         g.globalAlpha = b.alpha;
         // string
         var bend = Math.cos(time * b.swayF + b.ph) * 10;
-        drawString(g, b.x, b.y + RY + 6, 72, bend);
-        g.translate(b.x, b.y);
+        drawString(g, b.x, b.y + RY - 2, 68, bend);
+        g.translate(Math.round(b.x), Math.round(b.y));
         g.rotate(b.tilt);
         var w = b.wob;
         var sx = 1 + Math.sin(time * 40) * 0.09 * w, sy = 1 - Math.sin(time * 40) * 0.09 * w;
         if (b.state === 'doomed') { sx *= 1.08; sy *= 1.08; }
         g.scale(sx, sy);
-        var c = b.col;
-        var gr = g.createRadialGradient(-10, -14, 3, 0, 0, RY + 6);
-        gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(1, c[2]);
-        g.fillStyle = gr;
-        g.beginPath();
-        g.moveTo(0, -RY);
-        g.bezierCurveTo(RX * 1.12, -RY, RX * 1.08, RY * 0.45, 0, RY);
-        g.bezierCurveTo(-RX * 1.08, RY * 0.45, -RX * 1.12, -RY, 0, -RY);
-        g.closePath();
-        g.fill();
-        // knot
-        g.fillStyle = c[2];
-        g.beginPath(); g.moveTo(0, RY - 2); g.lineTo(-5, RY + 7); g.lineTo(5, RY + 7); g.closePath(); g.fill();
-        // highlights
-        g.fillStyle = 'rgba(255,255,255,0.55)';
-        ellipse(g, -RX * 0.42, -RY * 0.45, 6, 12, 0.45); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.8)';
-        g.beginPath(); g.arc(-RX * 0.2, -RY * 0.75, 2.6, 0, Math.PI * 2); g.fill();
+
+        var flashCol = (b.wob > 0.65 || (b.state === 'doomed' && Math.floor(time * 24) % 2 === 0)) ? '#ffffff' : null;
+        // Draw crisp 16x20 AntumDeluge pixel balloon at 4x = 64x80!
+        if (!drawFrame(g, 'balloons', b.colIdx, 16, 20, -32, -40, 64, 80, flashCol)) {
+          g.fillStyle = flashCol || b.col[1];
+          rrect(g, -RX, -RY, RX * 2, RY * 2, RX); g.fill();
+        }
         g.restore();
       }
 
@@ -595,132 +697,54 @@
           size: gentle ? 28 : 24,
           active: locked === b
         };
-        if (danger && locked !== b) opts.bg = 'rgba(153,27,27,' + (0.82 + Math.sin(time * 10) * 0.1).toFixed(3) + ')';
-        if (b.state === 'doomed') opts.bg = 'rgba(22,101,52,0.9)';
-        api.drawToken(g, b.token, b.x, b.y + 4, opts);
+        if (danger && locked !== b) opts.bg = 'rgba(153,27,27,' + (0.85 + Math.sin(time * 10) * 0.1).toFixed(3) + ')';
+        if (b.state === 'doomed') opts.bg = 'rgba(22,101,52,0.92)';
+        api.drawToken(g, b.token, b.x, b.y + 2, opts);
       }
 
-      // ---------- drawing: kid ----------
+      // ---------- drawing: pixel-art kid & dart blaster ----------
       function drawKid(g) {
-        var bob = Math.sin(time * 3) * 1.5 + (kid.cheer > 0 ? -Math.abs(Math.sin(time * 14)) * 8 : 0);
-        // crate
-        g.fillStyle = '#8b5a2b';
-        g.fillRect(KX - 40, KY - 4, 80, 18);
-        g.fillStyle = '#a9713b';
-        g.fillRect(KX - 40, KY - 4, 80, 4);
-        g.strokeStyle = '#5c3a1a'; g.lineWidth = 2;
-        g.strokeRect(KX - 40, KY - 4, 80, 18);
+        var bob = Math.round(Math.sin(time * 3) * 1.5 + (kid.cheer > 0 ? -Math.abs(Math.sin(time * 14)) * 8 : 0));
 
-        g.save();
-        g.translate(KX, KY - 4 + bob);
-        // shadow
-        // legs
-        g.fillStyle = '#364fc7';
-        rrect(g, -13, -26, 10, 24, 4); g.fill();
-        rrect(g, 3, -26, 10, 24, 4); g.fill();
-        g.fillStyle = '#f1f3f5';
-        rrect(g, -16, -6, 15, 7, 3); g.fill();
-        rrect(g, 2, -6, 15, 7, 3); g.fill();
-        // body hoodie
-        var hg = g.createLinearGradient(0, -66, 0, -22);
-        hg.addColorStop(0, '#38d9a9'); hg.addColorStop(1, '#0ca678');
-        g.fillStyle = hg;
-        rrect(g, -20, -66, 40, 44, 12); g.fill();
-        g.fillStyle = '#087f5b';
-        rrect(g, -10, -42, 20, 10, 4); g.fill(); // pocket
-        g.fillStyle = '#ffd43b';
-        g.beginPath();
-        // star badge
-        for (var i = 0; i < 10; i++) {
-          var r = i % 2 ? 2.4 : 5.5, a = -Math.PI / 2 + i * Math.PI / 5;
-          g.lineTo(-8 + Math.cos(a) * r, -56 + Math.sin(a) * r);
-        }
-        g.closePath(); g.fill();
-        // back arm (left) waving when cheering
-        g.save();
-        g.translate(-17, -60);
-        g.rotate(kid.cheer > 0 ? -2.4 + Math.sin(time * 16) * 0.3 : (kid.sad > 0 ? 0.3 : 0.5));
-        g.fillStyle = '#20c997';
-        rrect(g, -5, 0, 10, 24, 5); g.fill();
-        g.fillStyle = '#f8c8a0';
-        g.beginPath(); g.arc(0, 26, 5.5, 0, Math.PI * 2); g.fill();
-        g.restore();
+        // Pixel drop shadow under crate
+        g.fillStyle = 'rgba(12,4,22,0.45)';
+        g.fillRect(KX - 52, KY + 10, 104, 8);
 
-        // head
-        g.save();
-        g.translate(0, -84);
-        g.rotate(kid.sad > 0 ? Math.sin(time * 6) * 0.06 : (kid.aim + Math.PI / 2) * 0.15);
-        g.fillStyle = '#f8c8a0';
-        g.beginPath(); g.arc(0, 0, 19, 0, Math.PI * 2); g.fill();
-        // ears
-        g.beginPath(); g.arc(-19, 2, 5, 0, Math.PI * 2); g.arc(19, 2, 5, 0, Math.PI * 2); g.fill();
-        // hair curls
-        g.fillStyle = '#5c3a1a';
-        g.beginPath();
-        g.arc(-12, -10, 8, 0, Math.PI * 2); g.arc(-2, -14, 9, 0, Math.PI * 2); g.arc(10, -11, 8, 0, Math.PI * 2);
-        g.arc(-17, -2, 5, 0, Math.PI * 2); g.arc(17, -3, 5, 0, Math.PI * 2);
-        g.fill();
-        // cap (orange with visor tilted)
-        g.fillStyle = '#ff6b35';
-        g.beginPath(); g.arc(0, -12, 16, Math.PI, Math.PI * 2); g.fill();
-        rrect(g, 4, -14, 24, 5, 2.5); g.fill();
-        g.fillStyle = '#fff';
-        g.beginPath(); g.arc(0, -28, 3.5, 0, Math.PI * 2); g.fill();
-        // eyes follow aim
-        var lx = Math.cos(kid.aim) * 2.2, ly = Math.sin(kid.aim) * 2.2;
-        if (kid.blink < 0) {
-          g.strokeStyle = '#212529'; g.lineWidth = 2;
-          g.beginPath(); g.moveTo(-10, 0); g.lineTo(-4, 0); g.moveTo(4, 0); g.lineTo(10, 0); g.stroke();
-        } else {
-          g.fillStyle = '#fff';
-          ellipse(g, -7, 0, 4.5, 5.5); g.fill();
-          ellipse(g, 7, 0, 4.5, 5.5); g.fill();
-          g.fillStyle = '#212529';
-          g.beginPath(); g.arc(-7 + lx, ly, 2.6, 0, Math.PI * 2); g.arc(7 + lx, ly, 2.6, 0, Math.PI * 2); g.fill();
-          g.fillStyle = '#fff';
-          g.beginPath(); g.arc(-6 + lx, ly - 1.2, 0.9, 0, Math.PI * 2); g.arc(8 + lx, ly - 1.2, 0.9, 0, Math.PI * 2); g.fill();
+        // Sunny Land wooden crate (32x12 at 3x = 96x36)
+        if (!drawWhole(g, 'crate', KX - 48, KY - 20, 3)) {
+          g.fillStyle = '#8b5a2b';
+          g.fillRect(KX - 44, KY - 12, 88, 24);
         }
-        // cheeks
-        g.fillStyle = 'rgba(255,107,107,0.45)';
-        ellipse(g, -12, 7, 4, 2.5); g.fill(); ellipse(g, 12, 7, 4, 2.5); g.fill();
-        // mouth
-        g.strokeStyle = '#7a2e0e'; g.lineWidth = 2; g.lineCap = 'round';
-        if (kid.sad > 0) {
-          g.beginPath(); g.arc(0, 14, 5, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke();
-        } else if (kid.mouth > 0.2 || kid.cheer > 0) {
-          g.fillStyle = '#7a2e0e';
-          ellipse(g, 0, 10, 3.5, 2 + kid.mouth * 2 + (kid.cheer > 0 ? 2 : 0)); g.fill();
-        } else {
-          g.beginPath(); g.arc(0, 7, 5, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
-        }
-        g.restore();
-        g.restore();
 
-        // blaster arm (world coords, rotates to aim)
+        // Kid character (32x32 at 3x = 96x96)
+        // Frames: 0=idle, 1=blink, 2=cheer, 3=sad
+        var frame = 0;
+        if (kid.sad > 0) frame = 3;
+        else if (kid.cheer > 0) frame = 2;
+        else if (kid.blink < 0) frame = 1;
+
+        var kx0 = KX - 48;
+        var ky0 = KY - 110 + bob;
+        if (!drawFrame(g, 'kid', frame, 32, 32, kx0, ky0, 96, 96, null)) {
+          g.fillStyle = '#20c997';
+          rrect(g, KX - 20, KY - 80 + bob, 40, 64, 8); g.fill();
+        }
+
+        // Rotating pixel-art toy dart blaster arm (24x14 at 3x = 72x42)
         g.save();
         g.translate(KX + 14, KY - 62 + bob);
         g.rotate(kid.aim);
-        g.translate(-kid.recoil * 8, 0);
-        g.fillStyle = '#20c997';
-        rrect(g, -4, -5, 22, 10, 5); g.fill();
-        g.fillStyle = '#f8c8a0';
-        g.beginPath(); g.arc(20, 0, 5.5, 0, Math.PI * 2); g.fill();
-        // toy blaster
-        var bg = g.createLinearGradient(0, -8, 0, 8);
-        bg.addColorStop(0, '#ffd43b'); bg.addColorStop(1, '#f08c00');
-        g.fillStyle = bg;
-        rrect(g, 14, -7, 32, 14, 6); g.fill();
-        g.fillStyle = '#e8590c';
-        g.fillRect(40, -5, 7, 10);
-        g.fillStyle = '#4dabf7';
-        g.beginPath(); g.arc(26, 0, 3.5, 0, Math.PI * 2); g.fill();
+        g.translate(-Math.round(kid.recoil * 9), 0);
+        if (!drawWhole(g, 'blaster', -6, -21, 3)) {
+          g.fillStyle = '#f59f00';
+          g.fillRect(0, -6, 38, 12);
+        }
         g.restore();
 
-        // muzzle flash
-        if (kid.recoil > 0.5) {
+        // Crisp Kenney pixel-shmup star muzzle flash!
+        if (kid.recoil > 0.45) {
           var m = muzzle();
-          g.fillStyle = 'rgba(255,244,180,' + ((kid.recoil - 0.5) * 1.6).toFixed(3) + ')';
-          g.beginPath(); g.arc(m.x, m.y + bob, 9 * kid.recoil, 0, Math.PI * 2); g.fill();
+          drawWhole(g, 'muzzle', m.x - 24, m.y - 24 + bob, 3);
         }
       }
 
@@ -728,54 +752,59 @@
         for (var i = 0; i < darts.length; i++) {
           var d = darts[i];
           g.save();
-          g.translate(d.x, d.y);
+          g.translate(Math.round(d.x), Math.round(d.y));
           g.rotate(d.a);
-          // motion trail
-          var tr = g.createLinearGradient(-40, 0, 0, 0);
-          tr.addColorStop(0, 'rgba(255,255,255,0)');
-          tr.addColorStop(1, d.final ? 'rgba(253,224,71,0.8)' : 'rgba(255,255,255,0.6)');
-          g.fillStyle = tr;
-          g.fillRect(-40, -1.5, 40, 3);
-          // shaft
-          g.fillStyle = '#e9ecef';
-          g.fillRect(-14, -1.5, 18, 3);
-          // tip
-          g.fillStyle = '#868e96';
-          g.beginPath(); g.moveTo(4, -3); g.lineTo(12, 0); g.lineTo(4, 3); g.closePath(); g.fill();
-          // fletching
-          g.fillStyle = d.final ? '#fcc419' : '#ff6b6b';
-          g.beginPath(); g.moveTo(-14, 0); g.lineTo(-20, -6); g.lineTo(-10, 0); g.lineTo(-20, 6); g.closePath(); g.fill();
+          // Stepped pixel motion trail behind dart
+          g.fillStyle = d.final ? 'rgba(253,224,71,0.85)' : 'rgba(255,255,255,0.65)';
+          g.fillRect(-30, -2, 12, 4);
+          g.fillStyle = d.final ? 'rgba(253,224,71,0.4)' : 'rgba(255,255,255,0.3)';
+          g.fillRect(-44, -2, 10, 4);
+          // Pixel-art dart sprite (16x9 at 3x = 48x27)
+          if (!drawFrame(g, 'dart', d.final ? 1 : 0, 16, 9, -24, -14, 48, 27, null)) {
+            g.fillStyle = '#e9ecef';
+            g.fillRect(-14, -2, 26, 4);
+          }
           g.restore();
         }
       }
 
       function drawParticles(g) {
         var i;
+        // Sunny Land star-puff pop bursts!
+        for (i = 0; i < bursts.length; i++) {
+          var bu = bursts[i];
+          var bf = Math.min(5, Math.floor((bu.t / 0.36) * 6));
+          drawFrame(g, 'pop_burst', bf, 40, 41, bu.x - 40, bu.y - 41, 80, 82, null);
+        }
         for (i = 0; i < strings.length; i++) {
           var s = strings[i];
           g.save();
           g.globalAlpha = 0.85;
           g.translate(s.x, s.y); g.rotate(s.rot);
-          drawString(g, 0, 0, 70, Math.sin(s.t * 8 + s.ph) * 12);
+          drawString(g, 0, 0, 68, Math.sin(s.t * 8 + s.ph) * 12);
           g.restore();
         }
         for (i = 0; i < shreds.length; i++) {
           var sh = shreds[i];
           g.save();
           g.globalAlpha = clamp(1 - sh.t / 0.9, 0, 1);
-          g.translate(sh.x, sh.y); g.rotate(sh.rot);
+          g.translate(Math.round(sh.x), Math.round(sh.y)); g.rotate(sh.rot);
+          g.fillStyle = '#1d0b2b';
+          g.fillRect(-5, -4, 10, 8);
           g.fillStyle = sh.c;
-          g.beginPath(); g.moveTo(-6, -3); g.lineTo(5, -5); g.lineTo(3, 4); g.lineTo(-4, 3); g.closePath(); g.fill();
+          g.fillRect(-4, -3, 8, 6);
           g.restore();
         }
         for (i = 0; i < confetti.length; i++) {
           var c = confetti[i];
           g.save();
           g.globalAlpha = clamp((c.life - c.t) * 2, 0, 1);
-          g.translate(c.x, c.y); g.rotate(c.rot);
-          g.scale(1, Math.abs(Math.cos(c.t * 9 + c.ph)) + 0.15);
+          g.translate(Math.round(c.x), Math.round(c.y)); g.rotate(c.rot);
+          g.scale(1, Math.abs(Math.cos(c.t * 9 + c.ph)) + 0.2);
+          var cw = Math.max(4, Math.round(c.w / 3) * 3);
+          var ch = Math.max(3, Math.round(c.h / 3) * 3);
           g.fillStyle = c.c;
-          g.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+          g.fillRect(-cw / 2, -ch / 2, cw, ch);
           g.restore();
         }
       }
@@ -785,9 +814,7 @@
         ensureGrads(g);
         drawSky(g);
         drawFerris(g);
-        drawTent(g, 130, 190, 150, '#e03131', '#fff5f5', 1);
-        drawTent(g, 600, 160, 130, '#1c7ed6', '#fff9db', 2);
-        drawTent(g, 370, 120, 100, '#f59f00', '#fff4e6', 3);
+        drawTentsAndProps(g);
         drawLights(g);
         drawGround(g);
         drawBunting(g, 14, 22, 0);
@@ -815,7 +842,7 @@
           g.globalAlpha = clamp(6 - time, 0, 1);
           g.font = api.font(24, 800);
           g.textAlign = 'center'; g.textBaseline = 'middle';
-          g.fillStyle = 'rgba(15,23,42,0.55)';
+          g.fillStyle = 'rgba(15,23,42,0.72)';
           rrect(g, W / 2 - 230, 150, 460, 46, 23); g.fill();
           g.fillStyle = '#fff';
           g.fillText('Gõ chữ trên bóng bay để bắn nổ nó!', W / 2, 174);
@@ -829,7 +856,7 @@
         onKey: onKey,
         update: update,
         render: render,
-        destroy: function () { balloons.length = 0; darts.length = 0; confetti.length = 0; strings.length = 0; shreds.length = 0; }
+        destroy: function () { balloons.length = 0; darts.length = 0; confetti.length = 0; strings.length = 0; shreds.length = 0; bursts.length = 0; }
       };
     }
   });
