@@ -1,0 +1,24 @@
+# KeyQuest — Hành trình 100 level luyện gõ phím
+
+Mở `index.html` bằng Chrome/Edge là chơi (không cần cài gì). Tiến độ tự lưu trong trình duyệt.
+
+## Cấu trúc
+- **10 thế giới × 10 level = 100 level**, level 10 của mỗi thế giới là **BOSS checkpoint** — phải hạ boss mới mở thế giới tiếp theo.
+  1. Hàng phím cơ sở → 2. Hàng trên → 3. Hàng dưới → 4. Chữ hoa & Shift → 5. Số → 6. Ký hiệu
+  → 7. Từ vựng → 8. Câu → 9. Tốc độ → 10. Bậc thầy
+- **8 mini-game**: Đồi Phiêu Lưu 🦊, Lễ Hội Bóng Bay 🎈, Mưa Thiên Thạch ☄️, Võ Đường Ninja 🥷,
+  Đại Dương Sâu 🐠, Phi Đội Ngân Hà 🚀, Đường Đua Tốc Độ 🏎️, Trận Đánh Boss 👹.
+- Bàn phím ảo + bàn tay chỉ ngón cần dùng, HUD: thời gian, WPM, số phím, lỗi, độ chính xác, mạng.
+- Chấm sao: qua màn khi còn mạng và đạt độ chính xác tối thiểu; 2★/3★ theo WPM mục tiêu & độ chính xác.
+
+## Luyện tập tính giờ
+Trang chủ → **Luyện tập tính giờ**. 12 mốc từ 10 → 80 WPM: phải gõ hết đoạn văn **trước khi hết giờ** và chính xác ≥ 90% mới qua.
+Có 2 chế độ: **Tiếng Việt có dấu** (bật Unikey/EVKey Telex như bình thường, có gợi ý cách gõ Telex từng từ) và **English**.
+
+## Lưu ý
+Tất cả level đã mở sẵn (tắt trong Cài đặt nếu muốn chơi theo thứ tự). Khi chơi 100 level game: tắt bộ gõ tiếng Việt (Unikey/EVKey → chế độ E). `Esc` = tạm dừng.
+
+## Dev
+- `index.html?unlock=1` — mở khoá mọi level
+- `index.html?play=37&bot=150` — vào thẳng level 37, bot tự gõ
+- Thêm game mới: xem `GAME_API.md`, tạo `js/games/<id>.js`, thêm thẻ `<script>` và dùng `id` trong `js/levels.js`.

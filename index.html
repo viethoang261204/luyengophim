@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyQuest — Hành Trình 100 Level Luyện Gõ Phím</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- HOME -->
+  <section id="screen-home" class="screen active">
+    <div class="floating-keys" id="floatingKeys"></div>
+    <div class="home-wrap">
+      <div class="logo">
+        <div class="logo-keys"><span>K</span><span>E</span><span>Y</span></div>
+        <h1>Key<b>Quest</b></h1>
+        <p class="tagline">Hành trình <b>100 level</b> — từ chưa biết đặt tay đến gõ phím thành thạo</p>
+      </div>
+      <div class="home-actions">
+        <button class="btn btn-primary btn-xl" id="btnPlay"><i data-ico="play">▶</i> <span id="btnPlayLabel">Bắt đầu hành trình</span></button>
+        <div class="row">
+          <button class="btn btn-green" id="btnPractice"><i data-ico="timer">⏱️</i> Luyện tập tính giờ</button>
+          <button class="btn btn-glass" id="btnMap"><i data-ico="map">🗺️</i> Bản đồ</button>
+          <button class="btn btn-glass" id="btnSettings"><i data-ico="settings">⚙️</i> Cài đặt</button>
+        </div>
+      </div>
+      <div class="home-stats" id="homeStats"></div>
+      <div class="game-chips" id="gameChips"></div>
+    </div>
+  </section>
+
+  <!-- MAP -->
+  <section id="screen-map" class="screen">
+    <header class="topbar">
+      <button class="btn btn-glass btn-sm" data-go="home"><i data-ico="home">←</i> Trang chủ</button>
+      <div class="topbar-title"><i data-ico="map">🗺️</i> Bản đồ thế giới</div>
+      <div class="topbar-right" id="mapTotals"></div>
+    </header>
+    <div class="map-layout">
+      <aside class="world-list" id="worldList"></aside>
+      <main class="world-view" id="worldView"></main>
+    </div>
+  </section>
+
+  <!-- PRACTICE -->
+  <section id="screen-practice" class="screen">
+    <header class="topbar">
+      <button class="btn btn-glass btn-sm" data-go="home"><i data-ico="home">←</i> Trang chủ</button>
+      <div class="topbar-title"><i data-ico="timer">⏱️</i> Luyện tập tính giờ</div>
+      <div class="topbar-right seg" id="prLang">
+        <button data-lang="vi"><i data-ico="vn">🇻🇳</i> Tiếng Việt có dấu</button>
+        <button data-lang="en"><i data-ico="en">🔤</i> English</button>
+      </div>
+    </header>
+    <div class="pr-wrap">
+      <div id="prList"></div>
+      <div id="prRun" hidden>
+        <div class="pr-hud">
+          <button class="btn btn-glass btn-sm" id="prBack"><i data-ico="back">←</i> Danh sách</button>
+          <div class="pr-tier" id="prTier"></div>
+          <div class="pr-timebox" id="prTimeBox"><i data-ico="clock">⏱</i><b id="prTime">0:00</b><div class="pr-tbar"><i id="prTimeBar"></i></div></div>
+          <div class="pr-stat"><small>CẦN</small><b id="prReq">0</b><small>WPM</small></div>
+          <div class="pr-stat"><small>TỐC ĐỘ</small><b id="prWpm">0</b><small>WPM</small></div>
+          <div class="pr-stat"><small>CHÍNH XÁC</small><b id="prAcc">100%</b></div>
+          <div class="pr-stat"><small>TỪ</small><b id="prDone">0/0</b></div>
+          <button class="btn btn-glass btn-sm" id="prRestart" title="Tab"><i data-ico="retry">↻</i> Làm lại</button>
+        </div>
+        <div class="pr-box" id="prBox"><div class="pr-scroll" id="prScroll"><div class="pr-text" id="prText"></div></div></div>
+        <div class="pr-telex" id="prTelex">&nbsp;</div>
+        <div class="pr-help">Bắt đầu gõ là đồng hồ chạy · <kbd>Space</kbd> sang từ mới · <kbd>Tab</kbd> làm lại · <kbd>Esc</kbd> thoát</div>
+        <textarea id="prInput" class="pr-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div id="prKb"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="screen-game" class="screen">
+    <header class="hud">
+      <button class="hud-btn" id="btnPause" title="Tạm dừng (Esc)">⏸</button>
+      <div class="hud-level">
+        <div class="hud-lvl-num" id="hudLvl">1</div>
+        <div>
+          <div class="hud-title" id="hudTitle">—</div>
+          <div class="hud-sub" id="hudSub">—</div>
+        </div>
+      </div>
+      <div class="hud-progress"><div class="bar"><i id="hudBar"></i></div><span id="hudProg">0/0</span></div>
+      <div class="hud-hearts" id="hudHearts"></div>
+      <div class="hud-stats">
+        <div><small>THỜI GIAN</small><b id="stTime">0:00</b></div>
+        <div><small>WPM</small><b id="stWpm">0</b></div>
+        <div><small>ĐÃ GÕ</small><b id="stTyped">0</b></div>
+        <div><small>LỖI</small><b id="stErr" class="err">0</b></div>
+        <div><small>CHÍNH XÁC</small><b id="stAcc">100%</b></div>
+      </div>
+    </header>
+    <div class="stage" id="stage">
+      <canvas id="canvas"></canvas>
+      <div class="toast" id="toast"></div>
+    </div>
+    <div class="kb-area" id="kbArea">
+      <div class="hand left" id="handL"></div>
+      <div class="keyboard" id="keyboard"></div>
+      <div class="hand right" id="handR"></div>
+    </div>
+  </section>
+
+  <!-- MODALS -->
+  <div class="modal" id="modal"><div class="modal-card" id="modalCard"></div></div>
+
+  <script src="js/content.js"></script>
+  <script src="js/icons/icons-ui.js"></script>
+  <script src="js/icons/icons-games.js"></script>
+  <script src="js/icons/icons-worlds.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/games/runner.js"></script>
+  <script src="js/games/balloon.js"></script>
+  <script src="js/games/meteor.js"></script>
+  <script src="js/games/ninja.js"></script>
+  <script src="js/games/ocean.js"></script>
+  <script src="js/games/space.js"></script>
+  <script src="js/games/racer.js"></script>
+  <script src="js/games/boss.js"></script>
+  <script src="js/practice.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
