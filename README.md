@@ -27,3 +27,6 @@ Tất cả level đã mở sẵn (tắt trong Cài đặt nếu muốn chơi the
 - `index.html?unlock=1` — mở khoá mọi level
 - `index.html?play=37&bot=150` — vào thẳng level 37, bot tự gõ
 - Thêm game mới: xem `GAME_API.md`, tạo `js/games/<id>.js`, thêm thẻ `<script>` và dùng `id` trong `js/levels.js`.
+
+## Đồ hoạ
+Nhân vật & Boss: pixel-art CC0 từ Dungeon Crawl Stone Soup — xem `assets/boss/CREDITS.md`.
